@@ -4,6 +4,9 @@
   [switch]$ForceBudgetError,
   [switch]$ChatSequence,
   [switch]$PunctuationReply,
+  [switch]$MemorySummary,
+  [switch]$EmptyTextReply,
+  [switch]$MalformedSummary,
   [int]$ResetFirstRequests = 0,
   [int]$MaxConnections = 0,
   [int]$DelayMilliseconds = 0,
@@ -297,7 +300,13 @@ try {
         Start-Sleep -Milliseconds $DelayMilliseconds
       }
 
-      if ($RepeatReplies) {
+      if ($EmptyTextReply) {
+        Write-HttpResponse -Stream $stream -StatusCode 200 -Reason "OK" -Body (New-ReplyJson -Content "")
+      } elseif ($MalformedSummary) {
+        Write-HttpResponse -Stream $stream -StatusCode 200 -Reason "OK" -Body (New-ReplyJson -Content '{"title":"只有标题"}')
+      } elseif ($MemorySummary) {
+        Write-HttpResponse -Stream $stream -StatusCode 200 -Reason "OK" -Body (New-ReplyJson -Content '{"title":"测试记忆","summary":"用户喜欢散步，晚上一起聊天。"}')
+      } elseif ($RepeatReplies) {
         Write-HttpResponse -Stream $stream -StatusCode 200 -Reason "OK" -Body (New-ReplyJson -Content "Test reply $requestNumber.")
       } elseif ($ChatSequence) {
         $messages = @($bodyObject.messages)

@@ -22,6 +22,15 @@ assert.equal(
   "The chat function must include the external system prompt.",
 );
 assert.ok(
+  fs.existsSync(path.join(root, "api/memory.js")),
+  "The memory summary endpoint must be deployed.",
+);
+assert.equal(
+  config.functions["api/memory.js"].maxDuration,
+  60,
+  "The memory summary endpoint must allow model requests up to 60 seconds.",
+);
+assert.ok(
   Array.isArray(config.redirects) &&
     config.redirects.some(
       (redirect) =>

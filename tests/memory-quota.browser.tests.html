@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <link rel="icon" href="data:,">
+    <title>Memory quota browser test</title>
+  </head>
+  <body>
+    <pre id="result">RUNNING</pre>
+
+    <section id="memory-view">
+      <button id="memory-back" type="button">Back</button>
+      <button id="add-memory" type="button">Add</button>
+      <select id="memory-role-select"></select>
+      <p id="memory-counter"></p>
+      <section id="memory-feedback" hidden>
+        <strong id="memory-feedback-title"></strong>
+        <p id="memory-feedback-message"></p>
+        <small id="memory-feedback-next" hidden></small>
+      </section>
+      <span id="memory-short-count"></span>
+      <div id="memory-short-list"></div>
+      <span id="memory-long-count"></span>
+      <div id="memory-long-list"></div>
+    </section>
+
+    <div id="memory-modal" class="is-hidden">
+      <h2 id="memory-modal-title"></h2>
+      <button id="close-memory-modal" type="button">Close</button>
+      <form id="memory-form">
+        <label class="field">
+          <select id="memory-type">
+            <option value="short">Short</option>
+            <option value="long">Long</option>
+          </select>
+        </label>
+        <label class="field">
+          <input id="memory-title">
+          <span id="memory-title-error"></span>
+        </label>
+        <label class="field">
+          <textarea id="memory-summary"></textarea>
+          <span id="memory-summary-error"></span>
+        </label>
+        <p id="memory-form-error"></p>
+        <button id="cancel-memory" type="button">Cancel</button>
+        <button id="save-memory" type="submit">
+          <span id="save-memory-label"></span>
+        </button>
+      </form>
+    </div>
+
+    <script>
+      window.POCKET_LAB_DB_NAME =
+        "pocket-lab-memory-quota-test-" + Date.now();
+    </script>
+    <script src="../js/memory-model.js"></script>
+    <script src="../js/character-profile.js"></script>
+    <script src="../js/world-book-model.js"></script>
+    <script src="../js/group-chat-model.js"></script>
+    <script src="../js/storage.js"></script>
+    <script src="../js/memory-app.js"></script>
+    <script>
+      (async () => {
+        const result = document.getElementById("result");
+        try {
+          const quotaError = new Error("模拟 IndexedDB 空间已满");
+          quotaError.name = "QuotaExceededError";
+          const store = {
+            listByRole: async () => [],
+            createMemory: async () => {
+              throw quotaError;
+            },
+            updateMemory: async () => {
+              throw quotaError;
+            },
+            deleteMemory: async () => false,
+          };
+
+          await window.PocketLabStorage.open();
+          await window.PocketLabMemoryApp.init({
+            store,
+            getCharacters: () => [{ id: "role-a", name: "Role A" }],
+            getActiveCharacterId: () => "role-a",
+            onExit: () => {},
+          });
+
+          document.getElementById("add-memory").click();
+          document.getElementById("memory-title").value = "Quota memory";
+          document.getElementById("memory-summary").value =
+            "This save should fail with a quota error.";
+          document.getElementById("memory-form").dispatchEvent(
+            new Event("submit", {
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+
+          const startedAt = Date.now();
+          while (Date.now() - startedAt < 3000) {
+            const panel = document.getElementById("memory-feedback");
+            if (panel && !panel.hidden) break;
+            await new Promise((resolve) =>
+              window.setTimeout(resolve, 20),
+            );
+          }
+
+          const feedbackTitle =
+            document.getElementById("memory-feedback-title").textContent;
+          const feedbackMessage =
+            document.getElementById("memory-feedback-message").textContent;
+          const feedbackNext =
+            document.getElementById("memory-feedback-next").textContent;
+          const formError =
+            document.getElementById("memory-form-error").textContent;
+          if (feedbackTitle !== "本机存储空间不足") {
+            throw new Error(
+              "quota title was not localized: " + feedbackTitle,
+            );
+          }
+          if (
+            !feedbackMessage.includes("保存角色记忆没有完成") ||
+            !feedbackMessage.includes("存储空间")
+          ) {
+            throw new Error(
+              "quota reason was not actionable: " + feedbackMessage,
+            );
+          }
+          if (
+            !feedbackNext.includes("导出备份") ||
+            !feedbackNext.includes("清理")
+          ) {
+            throw new Error(
+              "quota next step was not actionable: " + feedbackNext,
+            );
+          }
+          if (formError !== feedbackMessage) {
+            throw new Error("quota form error did not match feedback");
+          }
+          if (document.getElementById("save-memory").disabled) {
+            throw new Error("save button stayed disabled after quota failure");
+          }
+
+          const passedText = "PASS quota-feedback=space";
+          result.textContent = passedText;
+          document.title = passedText;
+        } catch (error) {
+          const failedText =
+            "FAIL " + String((error && error.stack) || error);
+          result.textContent = failedText;
+          document.title = failedText.split("\n")[0];
+        }
+      })();
+    </script>
+  </body>
+</html>

@@ -15,7 +15,7 @@ const DEFAULT_PORT = 4176;
 const DEFAULT_API_PORT = 4177;
 const MAX_BODY_BYTES = 512 * 1024;
 const API_PROXY_TIMEOUT_MS = 130000;
-const BUILD = "20261127-04";
+const BUILD = "20261128-02";
 
 function parseArgs(argv) {
   const result = {
@@ -409,7 +409,12 @@ function handleRequest(request, response) {
     return;
   }
 
-  if ((method === "POST") && (pathname === "/api/test" || pathname === "/api/chat")) {
+  if (
+    method === "POST" &&
+    (pathname === "/api/test" ||
+      pathname === "/api/chat" ||
+      pathname === "/api/memory")
+  ) {
     readRequestBody(request)
       .then((body) => {
         log(`API request: ${pathname} from ${remote}`);

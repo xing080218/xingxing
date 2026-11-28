@@ -17,21 +17,21 @@
       rel="icon"
       type="image/png"
       sizes="32x32"
-      href="/assets/icons/favicon-32.png?v=20261127-04"
+      href="/assets/icons/favicon-32.png?v=20261128-02"
     />
     <link
       rel="icon"
       type="image/png"
       sizes="64x64"
-      href="/assets/icons/favicon-64.png?v=20261127-04"
+      href="/assets/icons/favicon-64.png?v=20261128-02"
     />
     <link
       rel="apple-touch-icon"
       type="image/png"
       sizes="180x180"
-      href="/assets/icons/apple-touch-icon.png?v=20261127-04"
+      href="/assets/icons/apple-touch-icon.png?v=20261128-02"
     />
-    <link rel="manifest" href="/site.webmanifest?v=20261127-04" />
+    <link rel="manifest" href="/site.webmanifest?v=20261128-02" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -216,17 +216,18 @@
         }
       }
     </style>
-    <link rel="stylesheet" href="/styles.css?v=20261127-04" />
-    <link rel="stylesheet" href="/world-book.css?v=20261127-04" />
-    <link rel="stylesheet" href="/beautify.css?v=20261127-04" />
-    <link rel="stylesheet" href="/self-profile.css?v=20261127-04" />
-    <link rel="stylesheet" href="/home-screen.css?v=20261127-04" />
-    <link rel="stylesheet" href="/group-chat.css?v=20261127-04" />
-    <link rel="stylesheet" href="/sms.css?v=20261127-04" />
-    <link rel="stylesheet" href="/sms-composer.css?v=20261127-04" />
-    <link rel="stylesheet" href="/conversation-tabs.css?v=20261127-04" />
-    <link rel="stylesheet" href="/moments.css?v=20261127-04" />
-    <link rel="stylesheet" href="/liquid-glass.css?v=20261127-04" />
+    <link rel="stylesheet" href="/styles.css?v=20261128-02" />
+    <link rel="stylesheet" href="/world-book.css?v=20261128-02" />
+    <link rel="stylesheet" href="/beautify.css?v=20261128-02" />
+    <link rel="stylesheet" href="/self-profile.css?v=20261128-02" />
+    <link rel="stylesheet" href="/home-screen.css?v=20261128-02" />
+    <link rel="stylesheet" href="/group-chat.css?v=20261128-02" />
+    <link rel="stylesheet" href="/sms.css?v=20261128-02" />
+    <link rel="stylesheet" href="/sms-composer.css?v=20261128-02" />
+    <link rel="stylesheet" href="/conversation-tabs.css?v=20261128-02" />
+    <link rel="stylesheet" href="/moments.css?v=20261128-02" />
+    <link rel="stylesheet" href="/liquid-glass.css?v=20261128-02" />
+    <link rel="stylesheet" href="/memory.css?v=20261129-01" />
   </head>
   <body>
     <aside
@@ -247,7 +248,7 @@
         </p>
         <div class="service-warning-actions">
           <button id="service-warning-retry" type="button">重新检查</button>
-          <a href="/mobile-check.html?v=20261127-04">连接检查页</a>
+          <a href="/mobile-check.html?v=20261128-02">连接检查页</a>
         </div>
       </div>
       <button
@@ -263,7 +264,7 @@
     <div class="bootstrap-status" id="bootstrap-status" role="status" aria-live="polite">
       <strong id="bootstrap-title">正在打开濴星语</strong>
       <span id="bootstrap-message">页面已开始加载，正在检查本地服务。</span>
-          <span class="bootstrap-build" id="bootstrap-build">启动版本 20261127-04</span>
+          <span class="bootstrap-build" id="bootstrap-build">启动版本 20261128-02</span>
       <ol class="bootstrap-steps" aria-label="启动检查">
         <li class="bootstrap-step" data-bootstrap-step="page" data-state="ok">
           <span class="bootstrap-step-marker" aria-hidden="true">1</span>
@@ -281,8 +282,8 @@
       <div class="bootstrap-actions">
         <button id="bootstrap-retry" type="button">重新加载</button>
         <button id="bootstrap-details-toggle" type="button" aria-expanded="false">显示诊断信息</button>
-          <a id="bootstrap-check-link" href="/mobile-check.html?v=20261127-04">连接检查页</a>
-          <a href="/connect.html?v=20261127-04">电脑连接入口</a>
+          <a id="bootstrap-check-link" href="/mobile-check.html?v=20261128-02">连接检查页</a>
+          <a href="/connect.html?v=20261128-02">电脑连接入口</a>
       </div>
       <pre class="bootstrap-details is-hidden" id="bootstrap-details" aria-label="启动诊断信息"></pre>
     </div>
@@ -451,6 +452,18 @@
                       <span data-icon="settings"></span>
                     </span>
                     <span>设置</span>
+                  </button>
+                  <button
+                    class="app-icon-button home-app-tile"
+                    id="open-memory-app"
+                    type="button"
+                    data-home-app-id="memory"
+                    aria-label="打开记忆总结"
+                  >
+                    <span class="app-icon app-memory">
+                      <span data-icon="sparkles"></span>
+                    </span>
+                    <span>记忆</span>
                   </button>
                 </div>
                 <span
@@ -1492,6 +1505,73 @@
                 </div>
               </section>
 
+              <section class="view memory-view" id="memory-view" aria-label="记忆总结" aria-hidden="true">
+                <header class="app-header memory-header">
+                  <button class="back-button" id="memory-back" type="button" aria-label="返回主屏幕">
+                    <span data-icon="chevron-left"></span>
+                  </button>
+                  <div>
+                    <p class="eyebrow">MEMORY NOTES</p>
+                    <h1>记忆总结</h1>
+                  </div>
+                  <button
+                    class="round-icon-button memory-add-button"
+                    id="add-memory"
+                    type="button"
+                    aria-label="添加记忆"
+                    title="添加记忆"
+                  >
+                    <span data-icon="plus"></span>
+                  </button>
+                </header>
+
+                <div class="memory-scroll">
+                  <section class="memory-role-panel" aria-label="选择角色">
+                    <label class="memory-role-field">
+                      <span>当前角色</span>
+                      <select id="memory-role-select" aria-label="选择要查看记忆的角色">
+                        <option value="">暂无角色</option>
+                      </select>
+                    </label>
+                    <p class="memory-counter" id="memory-counter">请选择角色</p>
+                  </section>
+
+                  <section class="memory-feedback" id="memory-feedback" role="status" aria-live="polite" hidden>
+                    <strong id="memory-feedback-title"></strong>
+                    <p id="memory-feedback-message"></p>
+                    <small id="memory-feedback-next" hidden></small>
+                  </section>
+
+                  <section class="memory-section" data-memory-type="short">
+                    <div class="memory-section-header">
+                      <div>
+                        <span class="memory-section-icon" data-icon="sparkles" aria-hidden="true"></span>
+                        <div>
+                          <h2>短期记忆</h2>
+                          <p>每 20 条有效聊天记录整理一次，可随时修改。</p>
+                        </div>
+                      </div>
+                      <span class="memory-section-count" id="memory-short-count">0</span>
+                    </div>
+                    <div class="memory-list" id="memory-short-list" role="list"></div>
+                  </section>
+
+                  <section class="memory-section" data-memory-type="long">
+                    <div class="memory-section-header">
+                      <div>
+                        <span class="memory-section-icon" data-icon="book-open" aria-hidden="true"></span>
+                        <div>
+                          <h2>长期记忆</h2>
+                          <p>短期记忆累积后形成的长期摘要。</p>
+                        </div>
+                      </div>
+                      <span class="memory-section-count" id="memory-long-count">0</span>
+                    </div>
+                    <div class="memory-list" id="memory-long-list" role="list"></div>
+                  </section>
+                </div>
+              </section>
+
               <section class="view self-profile-view" id="self-profile-view" aria-label="我的人物设定" aria-hidden="true">
                 <header class="app-header self-profile-header">
                   <button class="back-button" id="self-profile-back" type="button" aria-label="返回主屏幕">
@@ -1664,6 +1744,75 @@
                         <span class="button-label">
                           <span data-icon="check"></span>
                           <span id="save-world-book-label">创建世界书</span>
+                        </span>
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+
+              <div class="character-modal memory-modal is-hidden" id="memory-modal" role="dialog" aria-modal="true" aria-labelledby="memory-modal-title">
+                <div class="character-modal-card memory-modal-card">
+                  <div class="character-modal-header">
+                    <div>
+                      <p class="eyebrow">MEMORY NOTE</p>
+                      <h2 id="memory-modal-title">添加记忆</h2>
+                    </div>
+                    <button class="round-icon-button modal-close-button" id="close-memory-modal" type="button" aria-label="关闭记忆编辑">
+                      <span data-icon="x"></span>
+                    </button>
+                  </div>
+
+                  <form id="memory-form" novalidate>
+                    <label class="field">
+                      <span class="field-label">
+                        <span data-icon="list-checks"></span>
+                        记忆类型
+                      </span>
+                      <select id="memory-type">
+                        <option value="short">短期记忆</option>
+                        <option value="long">长期记忆</option>
+                      </select>
+                    </label>
+
+                    <label class="field">
+                      <span class="field-label">
+                        <span data-icon="pen-line"></span>
+                        标题
+                      </span>
+                      <input
+                        id="memory-title"
+                        type="text"
+                        maxlength="120"
+                        autocomplete="off"
+                        placeholder="例如：第一次见面与约定"
+                      />
+                      <span class="field-error" id="memory-title-error"></span>
+                    </label>
+
+                    <label class="field">
+                      <span class="field-label">
+                        <span data-icon="scroll-text"></span>
+                        总结内容
+                      </span>
+                      <textarea
+                        id="memory-summary"
+                        rows="10"
+                        maxlength="12000"
+                        placeholder="写下需要角色长期记住的事件、关系变化和约定。"
+                      ></textarea>
+                      <span class="field-help">待生成记录可暂时留空；重新生成成功后会自动填入总结。</span>
+                      <span class="field-error" id="memory-summary-error"></span>
+                    </label>
+
+                    <p class="field-error memory-form-error is-hidden" id="memory-form-error" role="alert"></p>
+
+                    <div class="character-form-actions">
+                      <button class="secondary-button" id="cancel-memory" type="button">取消</button>
+                      <button class="primary-button" id="save-memory" type="submit">
+                        <span class="button-label">
+                          <span data-icon="check"></span>
+                          <span id="save-memory-label">创建记忆</span>
                         </span>
                       </button>
                     </div>
@@ -2131,45 +2280,51 @@
       </section>
     </main>
 
-    <script src="/js/character-profile.js?v=20261127-04" defer></script>
-    <script src="/js/settings-store.js?v=20261127-04" defer></script>
-    <script src="/js/media.js?v=20261127-04" defer></script>
-    <script src="/js/world-book-model.js?v=20261127-04" defer></script>
-    <script src="/js/group-chat-model.js?v=20261127-04" defer></script>
-    <script src="/js/self-profile-model.js?v=20261127-04" defer></script>
-    <script src="/js/character-deletion-model.js?v=20261127-04" defer></script>
-    <script src="/js/storage.js?v=20261127-04" defer></script>
-    <script src="/js/home-screen-model.js?v=20261127-04" defer></script>
-    <script src="/js/home-screen-store.js?v=20261127-04" defer></script>
-    <script src="/js/home-screen-app.js?v=20261127-04" defer></script>
-    <script src="/js/self-profile-avatar.js?v=20261127-04" defer></script>
-    <script src="/js/self-profile-app.js?v=20261127-04" defer></script>
-    <script src="/js/sms-model.js?v=20261127-04" defer></script>
-    <script src="/js/sms-store.js?v=20261127-04" defer></script>
-    <script src="/js/sms-client.js?v=20261127-04" defer></script>
-    <script src="/js/sms-reply-service.js?v=20261127-04" defer></script>
-    <script src="/js/sms-renderer.js?v=20261127-04" defer></script>
-    <script src="/js/sms-app.js?v=20261127-04" defer></script>
-    <script src="/js/appearance-store.js?v=20261127-04" defer></script>
-    <script src="/js/backup.js?v=20261127-04" defer></script>
-    <script src="/bootstrap.js?v=20261127-04" defer></script>
-    <script src="/js/lock-password-store.js?v=20261127-04" defer></script>
-    <script src="/js/lock-screen.js?v=20261127-04" defer></script>
-    <script src="/js/beautify.js?v=20261127-04" defer></script>
-    <script src="/js/chat-summary-mode.js?v=20261127-04" defer></script>
-    <script src="/js/reply-reveal.js?v=20261127-04" defer></script>
-    <script src="/js/world-book-app.js?v=20261127-04" defer></script>
-    <script src="/js/chat-list-model.js?v=20261127-04" defer></script>
-    <script src="/js/group-chat-editor.js?v=20261127-04" defer></script>
-    <script src="/js/moments-model.js?v=20261127-04" defer></script>
-    <script src="/js/moments-store.js?v=20261127-04" defer></script>
-    <script src="/js/moments-photo-ui.js?v=20261127-04" defer></script>
-    <script src="/js/moments-reaction-client.js?v=20261127-04" defer></script>
-    <script src="/js/moments-reaction-service.js?v=20261127-04" defer></script>
-    <script src="/js/conversation-tabs.js?v=20261127-04" defer></script>
-    <script src="/js/moments-app.js?v=20261127-04" defer></script>
-    <script src="/js/app-transition.js?v=20261127-04" defer></script>
-    <script src="/app.js?v=20261127-04" defer></script>
+    <script src="/js/character-profile.js?v=20261128-02" defer></script>
+    <script src="/js/settings-store.js?v=20261128-02" defer></script>
+    <script src="/js/media.js?v=20261128-02" defer></script>
+    <script src="/js/world-book-model.js?v=20261128-02" defer></script>
+    <script src="/js/group-chat-model.js?v=20261128-02" defer></script>
+    <script src="/js/self-profile-model.js?v=20261128-02" defer></script>
+    <script src="/js/character-deletion-model.js?v=20261128-02" defer></script>
+    <script src="/js/memory-model.js?v=20261128-02" defer></script>
+    <script src="/js/storage.js?v=20261128-02" defer></script>
+    <script src="/js/memory-store.js?v=20261129-01" defer></script>
+    <script src="/js/memory-api.js?v=20261129-01" defer></script>
+    <script src="/js/chat-memory-service.js?v=20261129-01" defer></script>
+    <script src="/js/home-screen-model.js?v=20261129-03" defer></script>
+    <script src="/js/home-screen-store.js?v=20261128-02" defer></script>
+    <script src="/js/home-screen-app.js?v=20261128-02" defer></script>
+    <script src="/js/self-profile-avatar.js?v=20261128-02" defer></script>
+    <script src="/js/self-profile-app.js?v=20261128-02" defer></script>
+    <script src="/js/sms-model.js?v=20261128-02" defer></script>
+    <script src="/js/sms-store.js?v=20261128-02" defer></script>
+    <script src="/js/sms-client.js?v=20261128-02" defer></script>
+    <script src="/js/sms-reply-service.js?v=20261128-02" defer></script>
+    <script src="/js/sms-renderer.js?v=20261128-02" defer></script>
+    <script src="/js/sms-app.js?v=20261128-02" defer></script>
+    <script src="/js/appearance-store.js?v=20261128-02" defer></script>
+    <script src="/js/backup.js?v=20261128-02" defer></script>
+    <script src="/bootstrap.js?v=20261128-02" defer></script>
+    <script src="/js/lock-password-store.js?v=20261128-02" defer></script>
+    <script src="/js/lock-screen.js?v=20261128-02" defer></script>
+    <script src="/js/beautify.js?v=20261128-02" defer></script>
+    <script src="/js/chat-turn-model.js?v=20261128-02" defer></script>
+    <script src="/js/chat-summary-mode.js?v=20261128-02" defer></script>
+    <script src="/js/reply-reveal.js?v=20261128-02" defer></script>
+    <script src="/js/world-book-app.js?v=20261128-02" defer></script>
+    <script src="/js/memory-app.js?v=20261129-02" defer></script>
+    <script src="/js/chat-list-model.js?v=20261128-02" defer></script>
+    <script src="/js/group-chat-editor.js?v=20261128-02" defer></script>
+    <script src="/js/moments-model.js?v=20261128-02" defer></script>
+    <script src="/js/moments-store.js?v=20261128-02" defer></script>
+    <script src="/js/moments-photo-ui.js?v=20261128-02" defer></script>
+    <script src="/js/moments-reaction-client.js?v=20261128-02" defer></script>
+    <script src="/js/moments-reaction-service.js?v=20261128-02" defer></script>
+    <script src="/js/conversation-tabs.js?v=20261128-02" defer></script>
+    <script src="/js/moments-app.js?v=20261128-02" defer></script>
+    <script src="/js/app-transition.js?v=20261128-02" defer></script>
+    <script src="/app.js?v=20261129-03" defer></script>
     <noscript>
       <div class="bootstrap-status bootstrap-status-error">
         <strong>浏览器没有启用 JavaScript</strong>

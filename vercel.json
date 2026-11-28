@@ -10,6 +10,9 @@
     "api/chat.js": {
       "maxDuration": 60,
       "includeFiles": "prompts/**"
+    },
+    "api/memory.js": {
+      "maxDuration": 60
     }
   },
   "redirects": [

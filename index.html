@@ -227,6 +227,7 @@
     <link rel="stylesheet" href="/conversation-tabs.css?v=20261128-02" />
     <link rel="stylesheet" href="/moments.css?v=20261128-02" />
     <link rel="stylesheet" href="/liquid-glass.css?v=20261128-02" />
+    <link rel="stylesheet" href="/memory.css?v=20261129-01" />
   </head>
   <body>
     <aside
@@ -451,6 +452,18 @@
                       <span data-icon="settings"></span>
                     </span>
                     <span>设置</span>
+                  </button>
+                  <button
+                    class="app-icon-button home-app-tile"
+                    id="open-memory-app"
+                    type="button"
+                    data-home-app-id="memory"
+                    aria-label="打开记忆总结"
+                  >
+                    <span class="app-icon app-memory">
+                      <span data-icon="sparkles"></span>
+                    </span>
+                    <span>记忆</span>
                   </button>
                 </div>
                 <span
@@ -1492,6 +1505,73 @@
                 </div>
               </section>
 
+              <section class="view memory-view" id="memory-view" aria-label="记忆总结" aria-hidden="true">
+                <header class="app-header memory-header">
+                  <button class="back-button" id="memory-back" type="button" aria-label="返回主屏幕">
+                    <span data-icon="chevron-left"></span>
+                  </button>
+                  <div>
+                    <p class="eyebrow">MEMORY NOTES</p>
+                    <h1>记忆总结</h1>
+                  </div>
+                  <button
+                    class="round-icon-button memory-add-button"
+                    id="add-memory"
+                    type="button"
+                    aria-label="添加记忆"
+                    title="添加记忆"
+                  >
+                    <span data-icon="plus"></span>
+                  </button>
+                </header>
+
+                <div class="memory-scroll">
+                  <section class="memory-role-panel" aria-label="选择角色">
+                    <label class="memory-role-field">
+                      <span>当前角色</span>
+                      <select id="memory-role-select" aria-label="选择要查看记忆的角色">
+                        <option value="">暂无角色</option>
+                      </select>
+                    </label>
+                    <p class="memory-counter" id="memory-counter">请选择角色</p>
+                  </section>
+
+                  <section class="memory-feedback" id="memory-feedback" role="status" aria-live="polite" hidden>
+                    <strong id="memory-feedback-title"></strong>
+                    <p id="memory-feedback-message"></p>
+                    <small id="memory-feedback-next" hidden></small>
+                  </section>
+
+                  <section class="memory-section" data-memory-type="short">
+                    <div class="memory-section-header">
+                      <div>
+                        <span class="memory-section-icon" data-icon="sparkles" aria-hidden="true"></span>
+                        <div>
+                          <h2>短期记忆</h2>
+                          <p>每 20 条有效聊天记录整理一次，可随时修改。</p>
+                        </div>
+                      </div>
+                      <span class="memory-section-count" id="memory-short-count">0</span>
+                    </div>
+                    <div class="memory-list" id="memory-short-list" role="list"></div>
+                  </section>
+
+                  <section class="memory-section" data-memory-type="long">
+                    <div class="memory-section-header">
+                      <div>
+                        <span class="memory-section-icon" data-icon="book-open" aria-hidden="true"></span>
+                        <div>
+                          <h2>长期记忆</h2>
+                          <p>短期记忆累积后形成的长期摘要。</p>
+                        </div>
+                      </div>
+                      <span class="memory-section-count" id="memory-long-count">0</span>
+                    </div>
+                    <div class="memory-list" id="memory-long-list" role="list"></div>
+                  </section>
+                </div>
+              </section>
+
               <section class="view self-profile-view" id="self-profile-view" aria-label="我的人物设定" aria-hidden="true">
                 <header class="app-header self-profile-header">
                   <button class="back-button" id="self-profile-back" type="button" aria-label="返回主屏幕">
@@ -1664,6 +1744,75 @@
                         <span class="button-label">
                           <span data-icon="check"></span>
                           <span id="save-world-book-label">创建世界书</span>
+                        </span>
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+
+              <div class="character-modal memory-modal is-hidden" id="memory-modal" role="dialog" aria-modal="true" aria-labelledby="memory-modal-title">
+                <div class="character-modal-card memory-modal-card">
+                  <div class="character-modal-header">
+                    <div>
+                      <p class="eyebrow">MEMORY NOTE</p>
+                      <h2 id="memory-modal-title">添加记忆</h2>
+                    </div>
+                    <button class="round-icon-button modal-close-button" id="close-memory-modal" type="button" aria-label="关闭记忆编辑">
+                      <span data-icon="x"></span>
+                    </button>
+                  </div>
+
+                  <form id="memory-form" novalidate>
+                    <label class="field">
+                      <span class="field-label">
+                        <span data-icon="list-checks"></span>
+                        记忆类型
+                      </span>
+                      <select id="memory-type">
+                        <option value="short">短期记忆</option>
+                        <option value="long">长期记忆</option>
+                      </select>
+                    </label>
+
+                    <label class="field">
+                      <span class="field-label">
+                        <span data-icon="pen-line"></span>
+                        标题
+                      </span>
+                      <input
+                        id="memory-title"
+                        type="text"
+                        maxlength="120"
+                        autocomplete="off"
+                        placeholder="例如：第一次见面与约定"
+                      />
+                      <span class="field-error" id="memory-title-error"></span>
+                    </label>
+
+                    <label class="field">
+                      <span class="field-label">
+                        <span data-icon="scroll-text"></span>
+                        总结内容
+                      </span>
+                      <textarea
+                        id="memory-summary"
+                        rows="10"
+                        maxlength="12000"
+                        placeholder="写下需要角色长期记住的事件、关系变化和约定。"
+                      ></textarea>
+                      <span class="field-help">待生成记录可暂时留空；重新生成成功后会自动填入总结。</span>
+                      <span class="field-error" id="memory-summary-error"></span>
+                    </label>
+
+                    <p class="field-error memory-form-error is-hidden" id="memory-form-error" role="alert"></p>
+
+                    <div class="character-form-actions">
+                      <button class="secondary-button" id="cancel-memory" type="button">取消</button>
+                      <button class="primary-button" id="save-memory" type="submit">
+                        <span class="button-label">
+                          <span data-icon="check"></span>
+                          <span id="save-memory-label">创建记忆</span>
                         </span>
                       </button>
                     </div>
@@ -2138,8 +2287,12 @@
     <script src="/js/group-chat-model.js?v=20261128-02" defer></script>
     <script src="/js/self-profile-model.js?v=20261128-02" defer></script>
     <script src="/js/character-deletion-model.js?v=20261128-02" defer></script>
+    <script src="/js/memory-model.js?v=20261128-02" defer></script>
     <script src="/js/storage.js?v=20261128-02" defer></script>
-    <script src="/js/home-screen-model.js?v=20261128-02" defer></script>
+    <script src="/js/memory-store.js?v=20261129-01" defer></script>
+    <script src="/js/memory-api.js?v=20261129-01" defer></script>
+    <script src="/js/chat-memory-service.js?v=20261129-01" defer></script>
+    <script src="/js/home-screen-model.js?v=20261129-03" defer></script>
     <script src="/js/home-screen-store.js?v=20261128-02" defer></script>
     <script src="/js/home-screen-app.js?v=20261128-02" defer></script>
     <script src="/js/self-profile-avatar.js?v=20261128-02" defer></script>
@@ -2160,6 +2313,7 @@
     <script src="/js/chat-summary-mode.js?v=20261128-02" defer></script>
     <script src="/js/reply-reveal.js?v=20261128-02" defer></script>
     <script src="/js/world-book-app.js?v=20261128-02" defer></script>
+    <script src="/js/memory-app.js?v=20261129-02" defer></script>
     <script src="/js/chat-list-model.js?v=20261128-02" defer></script>
     <script src="/js/group-chat-editor.js?v=20261128-02" defer></script>
     <script src="/js/moments-model.js?v=20261128-02" defer></script>
@@ -2170,7 +2324,7 @@
     <script src="/js/conversation-tabs.js?v=20261128-02" defer></script>
     <script src="/js/moments-app.js?v=20261128-02" defer></script>
     <script src="/js/app-transition.js?v=20261128-02" defer></script>
-    <script src="/app.js?v=20261128-02" defer></script>
+    <script src="/app.js?v=20261129-03" defer></script>
     <noscript>
       <div class="bootstrap-status bootstrap-status-error">
         <strong>浏览器没有启用 JavaScript</strong>

@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" href="data:,">
+    <title>Memory app browser tests</title>
+  </head>
+  <body>
+    <pre id="result">RUNNING</pre>
+
+    <section id="memory-view">
+      <button id="memory-back" type="button">Back</button>
+      <button id="add-memory" type="button">Add</button>
+      <select id="memory-role-select"></select>
+      <p id="memory-counter"></p>
+
+      <section id="memory-feedback" hidden>
+        <strong id="memory-feedback-title"></strong>
+        <p id="memory-feedback-message"></p>
+        <small id="memory-feedback-next" hidden></small>
+      </section>
+
+      <span id="memory-short-count"></span>
+      <div id="memory-short-list"></div>
+      <span id="memory-long-count"></span>
+      <div id="memory-long-list"></div>
+    </section>
+
+    <div id="memory-modal" class="is-hidden">
+      <h2 id="memory-modal-title"></h2>
+      <button id="close-memory-modal" type="button">Close</button>
+      <form id="memory-form">
+        <label class="field">
+          <select id="memory-type">
+            <option value="short">Short</option>
+            <option value="long">Long</option>
+          </select>
+        </label>
+        <label class="field">
+          <input id="memory-title">
+          <span id="memory-title-error"></span>
+        </label>
+        <label class="field">
+          <textarea id="memory-summary"></textarea>
+          <span id="memory-summary-error"></span>
+        </label>
+        <p id="memory-form-error"></p>
+        <button id="cancel-memory" type="button">Cancel</button>
+        <button id="save-memory" type="submit">
+          <span id="save-memory-label"></span>
+        </button>
+      </form>
+    </div>
+
+    <script>
+      window.POCKET_LAB_DB_NAME =
+        "pocket-lab-memory-app-test-" + Date.now();
+      window.__memoryMock = {
+        mode: "success",
+        calls: [],
+      };
+      window.__nativeFetch = window.fetch.bind(window);
+      window.fetch = async (url, options = {}) => {
+        const body = JSON.parse(options.body || "{}");
+        window.__memoryMock.calls.push({
+          url: String(url),
+          method: options.method || "",
+          body,
+        });
+
+        if (window.__memoryMock.mode === "http-error") {
+          return new Response(
+            JSON.stringify({
+              ok: false,
+              error: {
+                title: "模型服务不可用",
+                message: "mock HTTP failure",
+                nextStep: "检查模型配置后重试",
+              },
+            }),
+            {
+              status: 503,
+              headers: { "Content-Type": "application/json" },
+            },
+          );
+        }
+
+        if (window.__memoryMock.mode === "malformed") {
+          return new Response("not-json", {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+
+        if (window.__memoryMock.mode === "empty") {
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              data: { title: "空摘要", summary: "   " },
+            }),
+            {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            },
+          );
+        }
+
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            data: {
+              title: "自动生成的记忆",
+              summary: "角色 A 的新总结",
+            },
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          },
+        );
+      };
+    </script>
+    <script src="../js/memory-model.js"></script>
+    <script src="../js/character-profile.js"></script>
+    <script src="../js/world-book-model.js"></script>
+    <script src="../js/group-chat-model.js"></script>
+    <script src="../js/storage.js"></script>
+    <script src="../js/memory-store.js"></script>
+    <script src="../js/memory-api.js"></script>
+    <script src="../js/chat-memory-service.js"></script>
+    <script src="../js/memory-app.js"></script>
+    <script>
+      (async () => {
+        const result = document.getElementById("result");
+        const assertions = [];
+        let characterList = [
+          { id: "role-a", name: "Role A" },
+          { id: "role-b", name: "Role B" },
+        ];
+        let activeCharacterId = "role-a";
+
+        function assert(condition, message) {
+          if (!condition) {
+            throw new Error(message);
+          }
+          assertions.push(message);
+        }
+
+        function assertEqual(actual, expected, message) {
+          if (actual !== expected) {
+            throw new Error(
+              `${message}: expected ${JSON.stringify(expected)}, received ${JSON.stringify(actual)}`,
+            );
+          }
+          assertions.push(message);
+        }
+
+        async function waitFor(predicate, description, timeoutMs = 5000) {
+          const startedAt = Date.now();
+          while (Date.now() - startedAt < timeoutMs) {
+            try {
+              if (await predicate()) return;
+            } catch {
+              // Retry transient IndexedDB reads while the write commits.
+            }
+            await new Promise((resolve) =>
+              window.setTimeout(resolve, 25),
+            );
+          }
+          throw new Error(`Timed out waiting for ${description}.`);
+        }
+
+        function submitMemoryForm() {
+          document.getElementById("memory-form").dispatchEvent(
+            new Event("submit", {
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+        }
+
+        function addMemory({ type = "short", title, summary }) {
+          document.getElementById("add-memory").click();
+          document.getElementById("memory-type").value = type;
+          document.getElementById("memory-title").value = title;
+          document.getElementById("memory-summary").value = summary;
+          submitMemoryForm();
+        }
+
+        function getMemoryCard(roleId, memoryId) {
+          const state = window.PocketLabMemoryApp.getState();
+          return state.roleId === roleId
+            ? document.querySelector(
+                `.memory-card[data-memory-id="${memoryId}"]`,
+              )
+            : null;
+        }
+
+        async function reopenMemories(roleId) {
+          return new Promise((resolve, reject) => {
+            const request = window.indexedDB.open(
+              window.PocketLabStorage.dbName,
+            );
+            request.onerror = () => reject(request.error);
+            request.onsuccess = () => {
+              const database = request.result;
+              try {
+                const transaction = database.transaction(
+                  "memories",
+                  "readonly",
+                );
+                const listRequest = transaction
+                  .objectStore("memories")
+                  .index("by-role")
+                  .getAll(roleId);
+                listRequest.onerror = () => reject(listRequest.error);
+                listRequest.onsuccess = () => {
+                  resolve(listRequest.result);
+                  database.close();
+                };
+              } catch (error) {
+                database.close();
+                reject(error);
+              }
+            };
+          });
+        }
+
+        try {
+          const nativeFetch = window.__nativeFetch;
+          await window.PocketLabStorage.open();
+          window.confirm = () => true;
+          const app = window.PocketLabMemoryApp;
+
+          const [appSource, indexSource] = await Promise.all([
+            nativeFetch("../app.js").then((response) => response.text()),
+            nativeFetch("../index.html").then((response) => response.text()),
+          ]);
+          new Function(appSource);
+          assert(true, "app.js should parse in the browser");
+
+          const indexDocument = new DOMParser().parseFromString(
+            indexSource,
+            "text/html",
+          );
+          const requiredIds = [
+            "memory-view",
+            "memory-back",
+            "add-memory",
+            "memory-role-select",
+            "memory-counter",
+            "memory-feedback",
+            "memory-feedback-title",
+            "memory-feedback-message",
+            "memory-feedback-next",
+            "memory-short-count",
+            "memory-long-count",
+            "memory-short-list",
+            "memory-long-list",
+            "memory-modal",
+            "memory-modal-title",
+            "close-memory-modal",
+            "memory-form",
+            "memory-type",
+            "memory-title",
+            "memory-summary",
+            "memory-title-error",
+            "memory-summary-error",
+            "memory-form-error",
+            "cancel-memory",
+            "save-memory",
+            "save-memory-label",
+          ];
+          requiredIds.forEach((id) => {
+            assert(
+              Boolean(indexDocument.getElementById(id)),
+              `index should contain #${id}`,
+            );
+          });
+          const scriptSources = [
+            ...indexDocument.querySelectorAll("script[src]"),
+          ].map((script) => script.getAttribute("src") || "");
+          const sourceIndexes = [
+            scriptSources.findIndex((src) =>
+              src.startsWith("/js/memory-model.js"),
+            ),
+            scriptSources.findIndex((src) =>
+              src.startsWith("/js/memory-store.js"),
+            ),
+            scriptSources.findIndex((src) =>
+              src.startsWith("/js/memory-api.js"),
+            ),
+            scriptSources.findIndex((src) =>
+              src.startsWith("/js/chat-memory-service.js"),
+            ),
+            scriptSources.findIndex((src) =>
+              src.startsWith("/js/memory-app.js"),
+            ),
+            scriptSources.findIndex((src) => src.startsWith("/app.js")),
+          ];
+          assert(
+            sourceIndexes.every((index) => index >= 0),
+            "index should load all memory modules and app.js",
+          );
+          assert(
+            sourceIndexes[0] < sourceIndexes[1] &&
+              sourceIndexes[1] < sourceIndexes[2] &&
+              sourceIndexes[2] < sourceIndexes[3] &&
+              sourceIndexes[3] < sourceIndexes[4] &&
+              sourceIndexes[4] < sourceIndexes[5],
+            "memory modules should load before app.js in dependency order",
+          );
+
+          await app.init({
+            getCharacters: () => characterList,
+            getActiveCharacterId: () => activeCharacterId,
+            getApiConfig: () => ({
+              apiUrl: "https://example.invalid/v1",
+              apiKey: "test-placeholder-key",
+              modelName: "test-placeholder-model",
+            }),
+            onExit: () => {},
+          });
+
+          let state = app.getState();
+          assertEqual(state.roleId, "role-a", "initial role should be active");
+          assertEqual(state.records.length, 0, "initial role should have no memories");
+
+          addMemory({
+            title: "Role A manual memory",
+            summary: "Role A first summary",
+          });
+          await waitFor(
+            () => app.getState().records.length === 1,
+            "role A memory creation",
+          );
+          let roleAMemory = app.getState().records[0];
+          assertEqual(
+            roleAMemory.summary,
+            "Role A first summary",
+            "manual memory should save its summary",
+          );
+          assert(
+            document.getElementById("memory-short-list").textContent.includes(
+              "Role A first summary",
+            ),
+            "manual memory should render in the short-term list",
+          );
+
+          document
+            .querySelector(
+              `.memory-card[data-memory-id="${roleAMemory.id}"] [data-action="edit"]`,
+            )
+            .click();
+          document.getElementById("memory-summary").value =
+            "Role A edited summary";
+          submitMemoryForm();
+          await waitFor(
+            () =>
+              app
+                .getState()
+                .records.some(
+                  (record) =>
+                    record.id === roleAMemory.id &&
+                    record.summary === "Role A edited summary",
+                ),
+            "manual memory edit",
+          );
+          roleAMemory = (
+            await window.PocketLabMemoryStore.getForRole(
+              "role-a",
+              roleAMemory.id,
+            )
+          );
+          assertEqual(
+            roleAMemory.title,
+            "Role A manual memory",
+            "editing one field should preserve the title",
+          );
+
+          await app.open({ roleId: "role-b" });
+          addMemory({
+            type: "long",
+            title: "Role B manual memory",
+            summary: "Role B only summary",
+          });
+          await waitFor(
+            () => app.getState().records.length === 1,
+            "role B memory creation",
+          );
+          assertEqual(
+            app.getState().records[0].summary,
+            "Role B only summary",
+            "role B should show only its own memory",
+          );
+
+          await app.open({ roleId: "role-a" });
+          roleAMemory = (
+            await window.PocketLabMemoryStore.listByRole("role-a")
+          )[0];
+          const pendingA =
+            await window.PocketLabMemoryStore.createPending({
+              roleId: "role-a",
+              type: "short",
+              title: "Pending A",
+              sourceMessages: [
+                { role: "user", content: "First user message" },
+                { role: "assistant", content: "First assistant message" },
+              ],
+            });
+          await app.open({ roleId: "role-a" });
+          assertEqual(
+            app.getState().records.length,
+            2,
+            "role A should reload its own sent and pending memories",
+          );
+
+          app.openEditor(pendingA.id);
+          assertEqual(
+            document.getElementById("memory-summary").value,
+            "",
+            "pending memory editor should allow an empty summary",
+          );
+          submitMemoryForm();
+          await waitFor(
+            () =>
+              document
+                .getElementById("memory-modal")
+                .classList.contains("is-hidden"),
+            "pending empty summary save",
+          );
+          const savedPendingA =
+            await window.PocketLabMemoryStore.getForRole(
+              "role-a",
+              pendingA.id,
+            );
+          assertEqual(
+            savedPendingA.status,
+            "pending",
+            "empty pending memory should remain pending after editing",
+          );
+
+          window.__memoryMock.mode = "success";
+          const callsBeforeRetry = window.__memoryMock.calls.length;
+          document
+            .querySelector(
+              `.memory-card[data-memory-id="${pendingA.id}"] [data-action="retry"]`,
+            )
+            .click();
+          await waitFor(
+            async () => {
+              const record =
+                await window.PocketLabMemoryStore.getForRole(
+                  "role-a",
+                  pendingA.id,
+                );
+              return record && record.status === "sent";
+            },
+            "successful pending memory retry",
+          );
+          const retriedA =
+            await window.PocketLabMemoryStore.getForRole(
+              "role-a",
+              pendingA.id,
+            );
+          assertEqual(
+            retriedA.title,
+            "自动生成的记忆",
+            "successful retry should replace the pending title",
+          );
+          assertEqual(
+            retriedA.summary,
+            "角色 A 的新总结",
+            "successful retry should save the generated summary",
+          );
+          assertEqual(
+            window.__memoryMock.calls.length,
+            callsBeforeRetry + 1,
+            "retry should make exactly one memory API request",
+          );
+          const retryCall =
+            window.__memoryMock.calls[window.__memoryMock.calls.length - 1];
+          assertEqual(
+            retryCall.url,
+            "/api/memory",
+            "retry should call the memory API endpoint",
+          );
+          assertEqual(
+            retryCall.method,
+            "POST",
+            "retry should use POST",
+          );
+          assertEqual(
+            retryCall.body.roleId,
+            "role-a",
+            "retry request should contain the selected role",
+          );
+          assertEqual(
+            retryCall.body.apiKey,
+            "test-placeholder-key",
+            "retry request should use the configured placeholder key",
+          );
+          assertEqual(
+            retryCall.body.messages.length,
+            2,
+            "retry request should include saved source messages",
+          );
+          assert(
+            retryCall.body.existingMemories.some(
+              (memory) => memory.summary === "Role A edited summary",
+            ),
+            "retry request should include existing role A memories",
+          );
+          assert(
+            !retryCall.body.existingMemories.some(
+              (memory) => memory.summary === "Role B only summary",
+            ),
+            "retry request should not include another role's memories",
+          );
+
+          const pendingErrors = [];
+          for (const type of ["http-error", "malformed", "empty"]) {
+            const pending =
+              await window.PocketLabMemoryStore.createPending({
+                roleId: "role-b",
+                type: "short",
+                title: `Pending ${type}`,
+                sourceMessages: [
+                  { role: "user", content: `Message for ${type}` },
+                ],
+              });
+            pendingErrors.push({ type, pending });
+          }
+
+          await app.open({ roleId: "role-b" });
+          for (const entry of pendingErrors) {
+            window.__memoryMock.mode = entry.type;
+            document
+              .querySelector(
+                `.memory-card[data-memory-id="${entry.pending.id}"] [data-action="retry"]`,
+              )
+              .click();
+            await waitFor(
+              async () => {
+                const record =
+                  await window.PocketLabMemoryStore.getForRole(
+                    "role-b",
+                    entry.pending.id,
+                  );
+                return (
+                  record &&
+                  record.status === "pending" &&
+                  Boolean(record.lastError?.message)
+                );
+              },
+              `${entry.type} pending failure handling`,
+            );
+          }
+
+          const httpErrorRecord =
+            await window.PocketLabMemoryStore.getForRole(
+              "role-b",
+              pendingErrors[0].pending.id,
+            );
+          assertEqual(
+            httpErrorRecord.status,
+            "pending",
+            "HTTP errors should keep a pending memory",
+          );
+          assertEqual(
+            httpErrorRecord.lastError.title,
+            "模型服务不可用",
+            "HTTP errors should retain the server title",
+          );
+          assertEqual(
+            httpErrorRecord.lastError.message,
+            "mock HTTP failure",
+            "HTTP errors should retain the server reason",
+          );
+          assertEqual(
+            httpErrorRecord.lastError.nextStep,
+            "检查模型配置后重试",
+            "HTTP errors should retain the next step",
+          );
+          assertEqual(
+            httpErrorRecord.lastError.status,
+            503,
+            "HTTP errors should retain status code",
+          );
+
+          const malformedRecord =
+            await window.PocketLabMemoryStore.getForRole(
+              "role-b",
+              pendingErrors[1].pending.id,
+            );
+          assertEqual(
+            malformedRecord.lastError.title,
+            "记忆接口返回格式异常",
+            "malformed JSON should have an explicit reason",
+          );
+          assert(
+            malformedRecord.lastError.nextStep.includes("刷新页面"),
+            "malformed JSON should include a next step",
+          );
+
+          const emptyRecord =
+            await window.PocketLabMemoryStore.getForRole(
+              "role-b",
+              pendingErrors[2].pending.id,
+            );
+          assertEqual(
+            emptyRecord.lastError.title,
+            "记忆摘要为空",
+            "empty summaries should have an explicit reason",
+          );
+          assert(
+            emptyRecord.lastError.nextStep.includes("点击重试"),
+            "empty summaries should include a retry next step",
+          );
+
+          const roleBBeforeDelete =
+            await window.PocketLabMemoryStore.listByRole("role-b");
+          const deleteId = pendingErrors[2].pending.id;
+          document
+            .querySelector(
+              `.memory-card[data-memory-id="${deleteId}"] [data-action="delete"]`,
+            )
+            .click();
+          await waitFor(
+            async () =>
+              !(await window.PocketLabMemoryStore.getForRole(
+                "role-b",
+                deleteId,
+              )),
+            "role B memory deletion",
+          );
+          const roleBAfterDelete =
+            await window.PocketLabMemoryStore.listByRole("role-b");
+          assertEqual(
+            roleBAfterDelete.length,
+            roleBBeforeDelete.length - 1,
+            "deleting one memory should remove exactly one record",
+          );
+          const roleAAfterDelete =
+            await window.PocketLabMemoryStore.listByRole("role-a");
+          assertEqual(
+            roleAAfterDelete.length,
+            2,
+            "deleting role B memory should not affect role A",
+          );
+
+          const reopenedA = await reopenMemories("role-a");
+          assertEqual(
+            reopenedA.length,
+            2,
+            "a fresh IndexedDB connection should still read role A memories",
+          );
+          const reopenedGenerated = reopenedA.find(
+            (record) => record.id === pendingA.id,
+          );
+          assertEqual(
+            reopenedGenerated.summary,
+            "角色 A 的新总结",
+            "a fresh IndexedDB connection should retain generated summaries",
+          );
+
+          characterList = [];
+          activeCharacterId = "";
+          await app.open({ roleId: "" });
+          state = app.getState();
+          assertEqual(
+            state.roleId,
+            "",
+            "opening memory page without roles should clear selected role",
+          );
+          assert(
+            document.getElementById("memory-short-list").textContent.includes(
+              "还没有角色",
+            ),
+            "missing roles should render an empty state",
+          );
+          assert(
+            document.getElementById("add-memory").disabled,
+            "add memory should be disabled when no role exists",
+          );
+
+          const passedText = [
+            "PASS",
+            `assertions=${assertions.length}`,
+            "roles=isolated",
+            "crud=ok",
+            "pending=ok",
+            "retry=ok",
+            "errors=http,malformed,empty",
+            "persistence=ok",
+          ].join(" ");
+          result.textContent = passedText;
+          document.title = passedText;
+        } catch (error) {
+          const failedText =
+            "FAIL " +
+            String((error && error.stack) || error);
+          result.textContent = failedText;
+          document.title = failedText.split("\n")[0];
+        }
+      })();
+    </script>
+  </body>
+</html>

@@ -26,6 +26,7 @@
     "sms",
     "world-books",
     "settings",
+    "memory",
   ]);
   const DEFAULT_DOCK_ORDER = Object.freeze(["self-profile"]);
   const DEFAULT_APP_IDS = Object.freeze([

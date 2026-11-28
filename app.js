@@ -168,6 +168,19 @@ async function initializeApp() {
       onExit: () => showView("home"),
     });
     await window.PocketLabWorldBookApp.init();
+    await window.PocketLabMemoryApp.init({
+      getCharacters: () => state.characters,
+      getActiveCharacterId: () => state.activeCharacterId,
+      getApiConfig: () => {
+        const settings = window.PocketLabSettings.readApiSettings();
+        return {
+          apiUrl: settings.apiUrl,
+          apiKey: settings.apiKey,
+          modelName: settings.modelName,
+        };
+      },
+      onExit: () => showView("home"),
+    });
     await window.PocketLabGroupChatEditor.init();
     await window.PocketLabConversationTabs.init();
     await window.PocketLabMomentsApp.init({
@@ -247,6 +260,7 @@ function cacheElements() {
     "settings-view",
     "beautify-view",
     "world-books-view",
+    "memory-view",
     "self-profile-view",
     "guide-view",
     "status-time",
@@ -393,6 +407,11 @@ function bindEvents() {
     .getElementById("open-settings-app")
     .addEventListener("click", () => showView("settings", { settingsPage: "menu" }));
   document
+    .getElementById("open-memory-app")
+    .addEventListener("click", () =>
+      showView("memory", { roleId: state.activeCharacterId }),
+    );
+  document
     .getElementById("beautify-back")
     .addEventListener("click", () => {
       if (window.PocketLabBeautify?.goBack?.()) return;
@@ -403,6 +422,11 @@ function bindEvents() {
     "pocketlab:request-new-character",
     openNewCharacterEditor,
   );
+  window.addEventListener("pocketlab:request-memory", (event) => {
+    showView("memory", {
+      roleId: String(event?.detail?.roleId || "").trim(),
+    });
+  });
   elements["character-list"].addEventListener(
     "click",
     handleCharacterListAction,
@@ -595,6 +619,7 @@ function showView(viewName, options = {}) {
     settings: elements["settings-view"],
     beautify: elements["beautify-view"],
     "world-books": elements["world-books-view"],
+    memory: elements["memory-view"],
     "self-profile": elements["self-profile-view"],
     guide: elements["guide-view"],
   };
@@ -607,7 +632,7 @@ function showView(viewName, options = {}) {
 
   if (!options.initial) {
     const scrollArea = views[viewName].querySelector(
-      ".character-list-scroll, .settings-scroll, .guide-scroll, .chat-scroll, .sms-scroll, .beautify-scroll, .world-book-scroll, .self-profile-scroll",
+      ".character-list-scroll, .settings-scroll, .guide-scroll, .chat-scroll, .sms-scroll, .beautify-scroll, .world-book-scroll, .memory-scroll, .self-profile-scroll",
     );
     if (scrollArea) scrollArea.scrollTop = 0;
   }
@@ -639,6 +664,12 @@ function showView(viewName, options = {}) {
 
   if (viewName === "world-books" && window.PocketLabWorldBookApp) {
     window.PocketLabWorldBookApp.refresh({ silent: true });
+  }
+
+  if (viewName === "memory" && window.PocketLabMemoryApp) {
+    window.PocketLabMemoryApp.open({
+      roleId: options.roleId,
+    });
   }
 
   if (viewName === "self-profile" && window.PocketLabSelfProfileApp) {
@@ -1650,6 +1681,7 @@ function persistMessages() {
   );
   messageSaveChain = operation
     .then(() => {
+      syncChatMemoryAfterSave(characterId, snapshot);
       if (
         state.localDataStatusKind === "error" &&
         state.localDataErrorSource === "messages"
@@ -1668,6 +1700,39 @@ function persistMessages() {
       return false;
     });
   return messageSaveChain;
+}
+
+function syncChatMemoryAfterSave(roleId, messages) {
+  const service = window.PocketLabChatMemory;
+  if (!service || typeof service.syncMessages !== "function") return;
+
+  let settings = null;
+  try {
+    settings = window.PocketLabSettings?.readApiSettings?.() || null;
+  } catch {
+    return;
+  }
+  const config = {
+    apiUrl: String(settings?.apiUrl || "").trim(),
+    apiKey: String(settings?.apiKey || "").trim(),
+    modelName: String(settings?.modelName || "").trim(),
+  };
+  if (!config.apiUrl || !config.apiKey || !config.modelName) return;
+
+  try {
+    void Promise.resolve(
+      service.syncMessages({
+        roleId,
+        messages,
+        config,
+        replaceMissing: true,
+      }),
+    ).catch(() => {
+      console.warn("Chat memory sync failed after messages were saved.");
+    });
+  } catch {
+    console.warn("Chat memory sync failed after messages were saved.");
+  }
 }
 
 function setLocalDataStatus(kind, title, message, nextStep = "", source = "") {
@@ -3604,6 +3669,14 @@ async function requestSummaryReply(messages, config) {
     }
   }
 
+  let memoryContext = "";
+  try {
+    memoryContext =
+      (await window.PocketLabChatMemory?.getContext?.(requestCharacterId)) || "";
+  } catch {
+    memoryContext = "";
+  }
+
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), apiRequestTimeoutMs);
 
@@ -3622,6 +3695,9 @@ async function requestSummaryReply(messages, config) {
           name: boundWorldBook.name,
           content: boundWorldBook.content,
         };
+      }
+      if (memoryContext) {
+        requestBody.memoryContext = memoryContext;
       }
       const selectedSelfProfileId = characterProfile.normalizeStableId(
         requestCharacter.selfProfileId,

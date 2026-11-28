@@ -598,6 +598,75 @@ function Handle-ApiChat {
   }
 }
 
+function Handle-ApiMemory {
+  param(
+    [System.Net.Sockets.NetworkStream]$Stream,
+    [string]$Body
+  )
+
+  if ($Body.Length -gt 524288) {
+    Send-Json -Stream $Stream -StatusCode 413 -Payload ([ordered]@{
+      ok = $false
+      error = New-ConnectionError -Title "记忆材料过大" -Message "本次提交的内容超过本地服务限制。" -NextStep "减少本次聊天记录或精简已有记忆后再试。" -Code "request_too_large"
+    })
+    return
+  }
+
+  try {
+    $request = $Body | ConvertFrom-Json -ErrorAction Stop
+  } catch {
+    Send-Json -Stream $Stream -StatusCode 400 -Payload ([ordered]@{
+      ok = $false
+      error = New-ConnectionError -Title "记忆请求格式不正确" -Message "页面提交的数据不是有效 JSON。" -NextStep "刷新记忆页面后重新点击重试。" -Code "invalid_json"
+    })
+    return
+  }
+
+  $apiUrl = [string](Get-RequestPropertyValue -Request $request -Name "apiUrl")
+  $apiKey = [string](Get-RequestPropertyValue -Request $request -Name "apiKey")
+  $modelName = [string](Get-RequestPropertyValue -Request $request -Name "modelName")
+  if ([string]::IsNullOrWhiteSpace($apiUrl) -or [string]::IsNullOrWhiteSpace($apiKey) -or [string]::IsNullOrWhiteSpace($modelName)) {
+    Send-Json -Stream $Stream -StatusCode 400 -Payload ([ordered]@{
+      ok = $false
+      error = New-ConnectionError -Title "API 配置不完整" -Message "接口地址、API Key 和模型名都必须存在。" -NextStep "回到设置页补齐三个字段，并通过连接测试。" -Code "incomplete_config"
+    })
+    return
+  }
+
+  $roleId = [string](Get-RequestPropertyValue -Request $request -Name "roleId")
+  $memoryType = [string](Get-RequestPropertyValue -Request $request -Name "type")
+  $requestMessages = Get-RequestPropertyValue -Request $request -Name "messages"
+  $requestMemories = Get-RequestPropertyValue -Request $request -Name "existingMemories"
+  $incomingMessages = @($requestMessages | Where-Object { $null -ne $_ })
+  $existingMemories = @($requestMemories | Where-Object { $null -ne $_ })
+
+  try {
+    $result = Invoke-ProviderMemorySummary `
+      -ApiUrl $apiUrl.Trim() `
+      -ApiKey $apiKey.Trim() `
+      -ModelName $modelName.Trim() `
+      -RoleId $roleId `
+      -Type $memoryType `
+      -Messages $incomingMessages `
+      -ExistingMemories $existingMemories
+    $responseStatus = Get-ProviderResultHttpStatus -Result $result
+    Send-Json -Stream $Stream -StatusCode $responseStatus -Payload $result
+    if ($result.ok) {
+      Write-ServerLog "API memory summary succeeded (provider status $($result.status), $($result.latencyMs) ms). Key and memory content were not logged."
+    } else {
+      $errorCode = if ($null -ne $result.error.PSObject.Properties["code"]) { $result.error.code } else { "none" }
+      Write-ServerLog "API memory summary failed (local HTTP $responseStatus, code $errorCode). Key and memory content were not logged."
+    }
+  } catch {
+    $safeMessage = Protect-ProviderMessage -Message $_.Exception.Message -ApiKey $apiKey
+    Send-Json -Stream $Stream -StatusCode 500 -Payload ([ordered]@{
+      ok = $false
+      error = New-ConnectionError -Title "本地记忆服务发生错误" -Message $safeMessage -NextStep "刷新记忆页面后再试；如果仍然失败，重新启动本地服务。" -Code "memory_service_error"
+    })
+    Write-ServerLog "Local API memory handler error. Key and memory content were not logged."
+  }
+}
+
 if (-not ("PocketLabTcpListener" -as [type])) {
   Add-Type -TypeDefinition @"
 using System;
@@ -676,6 +745,8 @@ try {
         Handle-ApiTest -Stream $stream -Body $request.Body
       } elseif ($request.Method -eq "POST" -and $targetPath -eq "/api/chat") {
         Handle-ApiChat -Stream $stream -Body $request.Body
+      } elseif ($request.Method -eq "POST" -and $targetPath -eq "/api/memory") {
+        Handle-ApiMemory -Stream $stream -Body $request.Body
       } elseif ($request.Method -eq "POST") {
         Send-Json -Stream $stream -StatusCode 404 -Payload ([ordered]@{ ok = $false; error = "Not found" })
       } elseif ($request.Method -eq "GET") {

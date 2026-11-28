@@ -1,13 +1,18 @@
 "use strict";
 
 (() => {
+  const memoryModel = window.PocketLabMemoryModel;
+  if (!memoryModel) {
+    throw new Error("记忆数据模块未加载，无法初始化本机存储。");
+  }
   const DB_NAME = String(window.POCKET_LAB_DB_NAME || "pocket-lab");
-  const DB_VERSION = 4;
+  const DB_VERSION = 5;
   const STORES = Object.freeze({
     characters: "characters",
     groupChats: "groupChats",
     messages: "messages",
     memories: "memories",
+    memoryCounters: "memoryCounters",
     worldBooks: "worldBooks",
     appData: "appData",
     images: "images",
@@ -18,6 +23,7 @@
     STORES.groupChats,
     STORES.messages,
     STORES.memories,
+    STORES.memoryCounters,
     STORES.worldBooks,
     STORES.appData,
     STORES.images,
@@ -28,6 +34,11 @@
     "character-list-initialized";
   const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
   const MAX_TOTAL_IMAGE_BYTES = 100 * 1024 * 1024;
+  const MEMORY_TYPES = memoryModel.MEMORY_TYPES;
+  const MEMORY_STATUSES = memoryModel.MEMORY_STATUSES;
+  const normalizeMemoryRecord = memoryModel.normalizeMemoryRecord;
+  const normalizeMemoryCounter = memoryModel.normalizeMemoryCounter;
+  const emptyMemoryCounter = memoryModel.emptyMemoryCounter;
 
   let databasePromise = null;
 
@@ -76,6 +87,10 @@
     }
   }
 
+  function cleanMemoryId(value) {
+    return memoryModel.normalizeStableId(value);
+  }
+
   function ensureMessageIndexes(store) {
     if (!store.indexNames.contains("by-order")) {
       store.createIndex("by-order", "order", { unique: false });
@@ -85,6 +100,12 @@
     }
     if (!store.indexNames.contains("by-character")) {
       store.createIndex("by-character", "characterId", { unique: false });
+    }
+  }
+
+  function ensureMemoryIndexes(store) {
+    if (!store.indexNames.contains("by-role")) {
+      store.createIndex("by-role", "roleId", { unique: false });
     }
   }
 
@@ -103,8 +124,23 @@
       messageStore = transaction.objectStore(STORES.messages);
       ensureMessageIndexes(messageStore);
     }
+    let memoryStore;
     if (!database.objectStoreNames.contains(STORES.memories)) {
-      database.createObjectStore(STORES.memories, { keyPath: "id" });
+      memoryStore = database.createObjectStore(STORES.memories, {
+        keyPath: "id",
+      });
+      ensureMemoryIndexes(memoryStore);
+    } else if (transaction) {
+      memoryStore = transaction.objectStore(STORES.memories);
+      ensureMemoryIndexes(memoryStore);
+    }
+    let memoryCounterStore;
+    if (!database.objectStoreNames.contains(STORES.memoryCounters)) {
+      memoryCounterStore = database.createObjectStore(STORES.memoryCounters, {
+        keyPath: "roleId",
+      });
+    } else if (transaction) {
+      memoryCounterStore = transaction.objectStore(STORES.memoryCounters);
     }
     if (!database.objectStoreNames.contains(STORES.worldBooks)) {
       database.createObjectStore(STORES.worldBooks, { keyPath: "id" });
@@ -129,6 +165,34 @@
             ...record,
             characterId: PRIMARY_CHARACTER_ID,
           });
+        }
+        cursor.continue();
+      };
+    }
+
+    if (memoryStore && transaction && Number(oldVersion) < 5) {
+      const migratedCounts = new Map();
+      const cursorRequest = memoryStore.openCursor();
+      cursorRequest.onsuccess = () => {
+        const cursor = cursorRequest.result;
+        if (!cursor) {
+          migratedCounts.forEach((counter) =>
+            memoryCounterStore.put(counter),
+          );
+          return;
+        }
+        const normalized = normalizeMemoryRecord(cursor.value);
+        if (normalized) {
+          cursor.update(normalized);
+          const counter =
+            migratedCounts.get(normalized.roleId) ||
+            emptyMemoryCounter(normalized.roleId);
+          if (normalized.type === "short") {
+            counter.shortMemoryCount += 1;
+          } else if (normalized.type === "long") {
+            counter.longMemoryCount += 1;
+          }
+          migratedCounts.set(normalized.roleId, counter);
         }
         cursor.continue();
       };
@@ -605,6 +669,7 @@
         STORES.characters,
         STORES.messages,
         STORES.memories,
+        STORES.memoryCounters,
         STORES.groupChats,
         STORES.appData,
       ],
@@ -623,19 +688,16 @@
         };
 
         const memoryStore = transaction.objectStore(STORES.memories);
-        const memoryCursorRequest = memoryStore.openCursor();
+        const memoryCursorRequest = memoryStore
+          .index("by-role")
+          .openKeyCursor(IDBKeyRange.only(id));
         memoryCursorRequest.onsuccess = () => {
           const cursor = memoryCursorRequest.result;
           if (!cursor) return;
-          if (
-            cursor.value &&
-            typeof cursor.value.characterId === "string" &&
-            cursor.value.characterId.trim() === id
-          ) {
-            cursor.delete();
-          }
+          memoryStore.delete(cursor.primaryKey);
           cursor.continue();
         };
+        transaction.objectStore(STORES.memoryCounters).delete(id);
 
         const groupChatStore = transaction.objectStore(STORES.groupChats);
         const groupChatCursorRequest = groupChatStore.openCursor();
@@ -810,24 +872,145 @@
     });
   }
 
-  async function getMemories() {
-    return readAll(STORES.memories);
+  function validateMemoryRecord(value) {
+    return memoryModel.validateMemoryRecord(value, PRIMARY_CHARACTER_ID);
+  }
+
+  function validateMemoryCounterRecord(value, expectedRoleId = "") {
+    const normalized = normalizeMemoryCounter(value, expectedRoleId);
+    if (!normalized) {
+      throw new Error("记忆计数器缺少角色编号。");
+    }
+    const expected = cleanMemoryId(expectedRoleId);
+    if (expected && normalized.roleId !== expected) {
+      throw new Error(`记忆计数器角色编号不一致：${normalized.roleId}`);
+    }
+    if (normalized.validMessageCount !== normalized.validMessageIds.length) {
+      throw new Error(
+        `记忆计数器 ${normalized.roleId} 的有效消息数与编号列表不一致。`,
+      );
+    }
+    return normalized;
+  }
+
+  async function getMemories(roleId = "") {
+    const expectedRoleId = cleanMemoryId(roleId);
+    const records = expectedRoleId
+      ? await (async () => {
+          const database = await open();
+          const transaction = database.transaction(STORES.memories, "readonly");
+          return requestToPromise(
+            transaction
+              .objectStore(STORES.memories)
+              .index("by-role")
+              .getAll(expectedRoleId),
+          );
+        })()
+      : await readAll(STORES.memories);
+    return records
+      .map((record) => normalizeMemoryRecord(record, expectedRoleId))
+      .filter(Boolean)
+      .sort((left, right) => {
+        if (left.roleId !== right.roleId) {
+          return left.roleId.localeCompare(right.roleId);
+        }
+        return (
+          Number(left.createTime || 0) - Number(right.createTime || 0) ||
+          left.id.localeCompare(right.id)
+        );
+      });
+  }
+
+  async function getMemory(memoryId) {
+    const id = cleanMemoryId(memoryId);
+    if (!id) return null;
+    return normalizeMemoryRecord(await readOne(STORES.memories, id));
   }
 
   async function saveMemories(memories) {
-    const records = Array.isArray(memories) ? memories : [];
+    const records = (Array.isArray(memories) ? memories : []).map(
+      validateMemoryRecord,
+    );
     const ids = new Set();
     records.forEach((memory) => {
-      const id = requireStableId(memory && memory.id, "记忆");
-      if (ids.has(id)) throw new Error(`记忆编号重复：${id}`);
-      ids.add(id);
+      if (ids.has(memory.id)) {
+        throw new Error(`记忆编号重复：${memory.id}`);
+      }
+      ids.add(memory.id);
     });
     await runWriteTransaction(STORES.memories, (transaction) => {
       const store = transaction.objectStore(STORES.memories);
-      store.clear();
       records.forEach((memory) => store.put(memory));
     });
     return records;
+  }
+
+  async function saveMemory(memory) {
+    const [saved] = await saveMemories([memory]);
+    return saved;
+  }
+
+  async function deleteMemory(memoryId) {
+    const id = requireStableId(memoryId, "记忆");
+    await deleteOne(STORES.memories, id);
+    return true;
+  }
+
+  async function replaceMemoriesForRole(roleId, memories) {
+    const expectedRoleId = requireStableId(roleId, "角色");
+    const records = (Array.isArray(memories) ? memories : []).map(
+      validateMemoryRecord,
+    );
+    const ids = new Set();
+    records.forEach((memory) => {
+      if (memory.roleId !== expectedRoleId) {
+        throw new Error(`记忆 ${memory.id} 不属于角色 ${expectedRoleId}。`);
+      }
+      if (ids.has(memory.id)) {
+        throw new Error(`记忆编号重复：${memory.id}`);
+      }
+      ids.add(memory.id);
+    });
+    await runWriteTransaction(STORES.memories, (transaction) => {
+      const store = transaction.objectStore(STORES.memories);
+      const cursorRequest = store
+        .index("by-role")
+        .openKeyCursor(IDBKeyRange.only(expectedRoleId));
+      cursorRequest.onsuccess = () => {
+        const cursor = cursorRequest.result;
+        if (cursor) {
+          store.delete(cursor.primaryKey);
+          cursor.continue();
+          return;
+        }
+        records.forEach((memory) => store.put(memory));
+      };
+    });
+    return records;
+  }
+
+  async function deleteMemoriesForRole(roleId) {
+    return replaceMemoriesForRole(roleId, []);
+  }
+
+  async function getMemoryCounter(roleId) {
+    const expectedRoleId = requireStableId(roleId, "角色");
+    const record = await readOne(STORES.memoryCounters, expectedRoleId);
+    return record
+      ? validateMemoryCounterRecord(record, expectedRoleId)
+      : emptyMemoryCounter(expectedRoleId);
+  }
+
+  async function saveMemoryCounter(counter) {
+    const record = validateMemoryCounterRecord(counter);
+    await putOne(STORES.memoryCounters, record);
+    return record;
+  }
+
+  async function listMemoryCounters() {
+    return (await readAll(STORES.memoryCounters))
+      .map((record) => normalizeMemoryCounter(record))
+      .filter(Boolean);
   }
 
   async function getAppData(appId) {
@@ -1066,14 +1249,230 @@
     return { messages, messageIds };
   }
 
-  function prepareImportedMemories(records) {
+  function prepareImportedMemories(records, characterIds) {
     assertUniqueRecords(records, "id", "记忆");
     return records.map((record) => {
-      if (!record || typeof record !== "object") {
+      if (!record || typeof record !== "object" || Array.isArray(record)) {
         throw new Error("备份中的记忆记录格式不正确。");
       }
-      return { ...record, id: record.id.trim() };
+      const id = record.id.trim();
+      const roleId = memoryModel.getMemoryRoleId(
+        record,
+        PRIMARY_CHARACTER_ID,
+      );
+      if (!roleId) {
+        throw new Error(`记忆 ${id} 的角色编号无效。`);
+      }
+      if (!characterIds.has(roleId)) {
+        throw new Error(`记忆 ${id} 引用了备份中不存在的角色 ${roleId}。`);
+      }
+      const rawType = record.type === undefined ? "short" : record.type;
+      if (!MEMORY_TYPES.includes(rawType)) {
+        throw new Error(`记忆 ${id} 的类型无效。`);
+      }
+      const rawStatus = record.status === undefined ? "sent" : record.status;
+      if (!MEMORY_STATUSES.includes(rawStatus)) {
+        throw new Error(`记忆 ${id} 的状态无效。`);
+      }
+      const summary =
+        typeof record.summary === "string"
+          ? record.summary.trim()
+          : typeof record.content === "string"
+            ? record.content.trim()
+            : "";
+      if (rawStatus === "sent" && !summary) {
+        throw new Error(`记忆 ${id} 的总结内容为空。`);
+      }
+      const normalized = validateMemoryRecord(
+        {
+          ...record,
+          id,
+          roleId,
+          type: rawType,
+          status: rawStatus,
+          summary,
+          title:
+            typeof record.title === "string" && record.title.trim()
+              ? record.title.trim()
+              : summary.slice(0, 80),
+        },
+      );
+      return normalized;
     });
+  }
+
+  function prepareImportedMemoryIds(value, label) {
+    if (value === undefined) return [];
+    if (!Array.isArray(value)) {
+      throw new Error(`记忆计数器中的${label}必须是列表。`);
+    }
+    const ids = [];
+    const seen = new Set();
+    value.forEach((entry) => {
+      const id = requireStableId(entry, label);
+      if (seen.has(id)) {
+        throw new Error(`记忆计数器中的${label}编号重复：${id}`);
+      }
+      seen.add(id);
+      ids.push(id);
+    });
+    return ids;
+  }
+
+  function prepareImportedCounterCount(value, fallback, label, id) {
+    if (value === undefined) return fallback;
+    const count = Number(value);
+    if (!Number.isInteger(count) || count < 0) {
+      throw new Error(`记忆计数器 ${id} 的${label}无效。`);
+    }
+    return count;
+  }
+
+  function prepareImportedMemoryCounters(
+    records,
+    characterIds,
+    memories,
+    messages,
+  ) {
+    const countersByRole = new Map();
+    const memoryStatsByRole = new Map();
+    const messageIdsByRole = new Map();
+    messages.forEach((message) => {
+      const roleMessageIds =
+        messageIdsByRole.get(message.characterId) || new Set();
+      roleMessageIds.add(message.id);
+      messageIdsByRole.set(message.characterId, roleMessageIds);
+    });
+    memories.forEach((memory) => {
+      const stats =
+        memoryStatsByRole.get(memory.roleId) || {
+          shortIds: new Set(),
+          shortCount: 0,
+          longCount: 0,
+        };
+      if (memory.type === "short") {
+        stats.shortIds.add(memory.id);
+        stats.shortCount += 1;
+      } else if (memory.type === "long") {
+        stats.longCount += 1;
+      }
+      memoryStatsByRole.set(memory.roleId, stats);
+    });
+
+    records.forEach((record) => {
+      if (!record || typeof record !== "object" || Array.isArray(record)) {
+        throw new Error("备份中的记忆计数器格式不正确。");
+      }
+      const roleId = memoryModel.getMemoryRoleId(record);
+      const id = requireStableId(roleId, "记忆计数器角色");
+      if (!characterIds.has(id)) {
+        throw new Error(`记忆计数器引用了备份中不存在的角色 ${id}。`);
+      }
+      if (countersByRole.has(id)) {
+        throw new Error(`记忆计数器角色编号重复：${id}`);
+      }
+      const validMessageIds = prepareImportedMemoryIds(
+        record.validMessageIds,
+        "有效消息",
+      );
+      const validMessageCount = prepareImportedCounterCount(
+        record.validMessageCount,
+        validMessageIds.length,
+        "有效消息数",
+        id,
+      );
+      if (validMessageCount !== validMessageIds.length) {
+        throw new Error(`记忆计数器 ${id} 的有效消息数与编号列表不一致。`);
+      }
+      const roleMessageIds = messageIdsByRole.get(id) || new Set();
+      if (validMessageIds.some((messageId) => !roleMessageIds.has(messageId))) {
+        throw new Error(
+          `记忆计数器 ${id} 的有效消息不是该角色在备份中的聊天记录。`,
+        );
+      }
+      const validMessageIdSet = new Set(validMessageIds);
+      const shortCoveredMessageIds = prepareImportedMemoryIds(
+        record.shortCoveredMessageIds,
+        "已总结消息",
+      );
+      if (
+        shortCoveredMessageIds.some(
+          (messageId) => !validMessageIdSet.has(messageId),
+        )
+      ) {
+        throw new Error(`记忆计数器 ${id} 的已总结消息不在有效消息列表中。`);
+      }
+      const stats = memoryStatsByRole.get(id) || {
+        shortIds: new Set(),
+        shortCount: 0,
+        longCount: 0,
+      };
+      countersByRole.set(
+        id,
+        normalizeMemoryCounter(
+          {
+            ...record,
+            roleId: id,
+            validMessageIds,
+            validMessageCount,
+            shortCoveredMessageIds,
+            shortMemoryCount: prepareImportedCounterCount(
+              record.shortMemoryCount,
+              stats.shortCount,
+              "短期记忆数",
+              id,
+            ),
+            longCoveredMemoryIds: prepareImportedMemoryIds(
+              record.longCoveredMemoryIds,
+              "已总结记忆",
+            ),
+            longMemoryCount: prepareImportedCounterCount(
+              record.longMemoryCount,
+              stats.longCount,
+              "长期记忆数",
+              id,
+            ),
+          },
+          id,
+        ),
+      );
+    });
+
+    memoryStatsByRole.forEach((stats, roleId) => {
+      if (countersByRole.has(roleId)) return;
+      const counter = emptyMemoryCounter(roleId);
+      counter.shortMemoryCount = stats.shortCount;
+      counter.longMemoryCount = stats.longCount;
+      countersByRole.set(roleId, counter);
+    });
+
+    countersByRole.forEach((counter, roleId) => {
+      const stats = memoryStatsByRole.get(roleId) || {
+        shortIds: new Set(),
+        shortCount: 0,
+        longCount: 0,
+      };
+      if (counter.shortMemoryCount !== stats.shortCount) {
+        throw new Error(
+          `记忆计数器 ${roleId} 的短期记忆数与记忆列表不一致。`,
+        );
+      }
+      if (counter.longMemoryCount !== stats.longCount) {
+        throw new Error(
+          `记忆计数器 ${roleId} 的长期记忆数与记忆列表不一致。`,
+        );
+      }
+      if (
+        counter.longCoveredMemoryIds.some(
+          (memoryId) => !stats.shortIds.has(memoryId),
+        )
+      ) {
+        throw new Error(
+          `记忆计数器 ${roleId} 的长期记忆来源不是本角色的短期记忆。`,
+        );
+      }
+    });
+    return Array.from(countersByRole.values());
   }
 
   function prepareImportedAppData(records) {
@@ -1090,7 +1489,14 @@
     const source = input && typeof input === "object" ? input : {};
     const rawCharacters = requireRecordArray(source.characters, "角色");
     const rawMessages = requireRecordArray(source.messages, "聊天记录");
-    const rawMemories = requireRecordArray(source.memories, "记忆");
+    const rawMemories =
+      source.memories === undefined
+        ? undefined
+        : requireRecordArray(source.memories, "记忆");
+    const rawMemoryCounters =
+      source.memoryCounters === undefined
+        ? undefined
+        : requireRecordArray(source.memoryCounters, "记忆计数器");
     const rawWorldBooks = requireRecordArray(source.worldBooks, "世界书");
     const rawGroupChats = requireRecordArray(source.groupChats, "群聊");
     const rawAppData = requireRecordArray(source.appData, "App 存档");
@@ -1102,12 +1508,13 @@
       preparedImages.imageIds,
       preparedWorldBooks.worldBookIds,
     );
-    const needsPrimaryCharacter = rawMessages.some(
+    const needsPrimaryCharacter = [...rawMessages, ...(rawMemories || [])].some(
       (record) =>
         !record ||
-        typeof record.characterId !== "string" ||
-        !record.characterId.trim() ||
-        record.characterId.trim() === PRIMARY_CHARACTER_ID,
+        (!cleanMemoryId(record.characterId) &&
+          !cleanMemoryId(record.roleId)) ||
+        cleanMemoryId(record.characterId) === PRIMARY_CHARACTER_ID ||
+        cleanMemoryId(record.roleId) === PRIMARY_CHARACTER_ID,
     );
     if (needsPrimaryCharacter && !preparedCharacters.characterIds.has(PRIMARY_CHARACTER_ID)) {
       const profile = window.PocketLabCharacterProfile;
@@ -1134,10 +1541,23 @@
       rawMessages,
       preparedCharacters.characterIds,
     );
+    const preparedMemories = prepareImportedMemories(
+      rawMemories || [],
+      preparedCharacters.characterIds,
+    );
     return {
       characters: preparedCharacters.characters,
       messages: preparedMessages.messages,
-      memories: prepareImportedMemories(rawMemories),
+      memories: preparedMemories,
+      memoryCounters: prepareImportedMemoryCounters(
+        rawMemoryCounters || [],
+        preparedCharacters.characterIds,
+        preparedMemories,
+        preparedMessages.messages,
+      ),
+      preserveMemories: rawMemories === undefined,
+      replaceMemoryCounters:
+        rawMemoryCounters !== undefined || rawMemories !== undefined,
       worldBooks: preparedWorldBooks.worldBooks,
       groupChats: prepareImportedGroupChats(
         rawGroupChats,
@@ -1153,30 +1573,46 @@
     await runWriteTransaction(
       [...USER_DATA_STORES, STORES.meta],
       (transaction) => {
-      USER_DATA_STORES.forEach((storeName) => {
-        transaction.objectStore(storeName).clear();
-      });
-      records.characters.forEach((record) => {
-        transaction.objectStore(STORES.characters).put(record);
-      });
-      records.messages.forEach((record) => {
-        transaction.objectStore(STORES.messages).put(record);
-      });
-      records.memories.forEach((record) => {
-        transaction.objectStore(STORES.memories).put(record);
-      });
-      records.worldBooks.forEach((record) => {
-        transaction.objectStore(STORES.worldBooks).put(record);
-      });
-      records.groupChats.forEach((record) => {
-        transaction.objectStore(STORES.groupChats).put(record);
-      });
-      records.appData.forEach((record) => {
-        transaction.objectStore(STORES.appData).put(record);
-      });
-      records.images.forEach((record) => {
-        transaction.objectStore(STORES.images).put(record);
-      });
+        USER_DATA_STORES.forEach((storeName) => {
+          if (storeName === STORES.memories && records.preserveMemories) {
+            return;
+          }
+          if (
+            storeName === STORES.memoryCounters &&
+            !records.replaceMemoryCounters
+          ) {
+            return;
+          }
+          transaction.objectStore(storeName).clear();
+        });
+        records.characters.forEach((record) => {
+          transaction.objectStore(STORES.characters).put(record);
+        });
+        records.messages.forEach((record) => {
+          transaction.objectStore(STORES.messages).put(record);
+        });
+        if (!records.preserveMemories) {
+          records.memories.forEach((record) => {
+            transaction.objectStore(STORES.memories).put(record);
+          });
+        }
+        if (records.replaceMemoryCounters) {
+          records.memoryCounters.forEach((record) => {
+            transaction.objectStore(STORES.memoryCounters).put(record);
+          });
+        }
+        records.worldBooks.forEach((record) => {
+          transaction.objectStore(STORES.worldBooks).put(record);
+        });
+        records.groupChats.forEach((record) => {
+          transaction.objectStore(STORES.groupChats).put(record);
+        });
+        records.appData.forEach((record) => {
+          transaction.objectStore(STORES.appData).put(record);
+        });
+        records.images.forEach((record) => {
+          transaction.objectStore(STORES.images).put(record);
+        });
         transaction.objectStore(STORES.meta).put({
           key: CHARACTER_LIST_INITIALIZED_META_KEY,
           value: true,
@@ -1189,6 +1625,7 @@
       characters: records.characters.length,
       messages: records.messages.length,
       memories: records.memories.length,
+      memoryCounters: records.memoryCounters.length,
       worldBooks: records.worldBooks.length,
       groupChats: records.groupChats.length,
       appData: records.appData.length,
@@ -1201,6 +1638,7 @@
       characters,
       messages,
       memories,
+      memoryCounters,
       worldBooks,
       groupChats,
       appData,
@@ -1209,6 +1647,7 @@
       readAll(STORES.characters),
       getMessages(),
       readAll(STORES.memories),
+      readAll(STORES.memoryCounters),
       readAll(STORES.worldBooks),
       readAll(STORES.groupChats),
       readAll(STORES.appData),
@@ -1218,6 +1657,7 @@
       characters,
       messages,
       memories,
+      memoryCounters,
       worldBooks,
       groupChats,
       appData,
@@ -1473,7 +1913,15 @@
     saveMessages,
     saveMessagesForCharacter,
     getMemories,
+    getMemory,
     saveMemories,
+    saveMemory,
+    deleteMemory,
+    replaceMemoriesForRole,
+    deleteMemoriesForRole,
+    getMemoryCounter,
+    saveMemoryCounter,
+    listMemoryCounters,
     getAppData,
     listAppData,
     saveAppData,

@@ -409,7 +409,12 @@ function handleRequest(request, response) {
     return;
   }
 
-  if ((method === "POST") && (pathname === "/api/test" || pathname === "/api/chat")) {
+  if (
+    method === "POST" &&
+    (pathname === "/api/test" ||
+      pathname === "/api/chat" ||
+      pathname === "/api/memory")
+  ) {
     readRequestBody(request)
       .then((body) => {
         log(`API request: ${pathname} from ${remote}`);

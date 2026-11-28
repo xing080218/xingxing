@@ -2,8 +2,8 @@
 
 (() => {
   const FORMAT = "pocket-lab-backup";
-  const SCHEMA_VERSION = 4;
-  const SUPPORTED_SCHEMA_VERSIONS = Object.freeze([1, 2, 3, 4]);
+  const SCHEMA_VERSION = 5;
+  const SUPPORTED_SCHEMA_VERSIONS = Object.freeze([1, 2, 3, 4, 5]);
 
   function isObject(value) {
     return Boolean(value && typeof value === "object" && !Array.isArray(value));
@@ -60,6 +60,7 @@
       characters: prepared.characters.map((record) => cloneJson(record)),
       messages: prepared.messages.map((record) => cloneJson(record)),
       memories: prepared.memories.map((record) => cloneJson(record)),
+      memoryCounters: prepared.memoryCounters.map((record) => cloneJson(record)),
       worldBooks: prepared.worldBooks.map((record) => cloneJson(record)),
       groupChats: prepared.groupChats.map((record) => cloneJson(record)),
       appData: prepared.appData.map((record) => cloneJson(record)),
@@ -113,6 +114,7 @@
       characters,
       messages: input.messages,
       memories: input.memories,
+      memoryCounters: input.memoryCounters,
       worldBooks,
       groupChats,
       appData: input.appData,
@@ -122,7 +124,21 @@
 
   async function importBackup(input) {
     const prepared = validateAndPrepare(input);
-    const counts = await window.PocketLabStorage.importRecords(prepared);
+    const recordsForImport = {
+      characters: prepared.characters,
+      messages: prepared.messages,
+      worldBooks: prepared.worldBooks,
+      groupChats: prepared.groupChats,
+      appData: prepared.appData,
+      images: prepared.images,
+    };
+    if (!prepared.preserveMemories) {
+      recordsForImport.memories = prepared.memories;
+    }
+    if (prepared.replaceMemoryCounters) {
+      recordsForImport.memoryCounters = prepared.memoryCounters;
+    }
+    const counts = await window.PocketLabStorage.importRecords(recordsForImport);
     return {
       ...counts,
       importedAt: new Date().toISOString(),

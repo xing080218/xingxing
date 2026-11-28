@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <title>Memory storage migration tests</title>
+  </head>
+  <body>
+    <pre id="result">RUNNING</pre>
+    <script src="../js/memory-model.js"></script>
+    <script src="../js/character-profile.js"></script>
+    <script src="../js/world-book-model.js"></script>
+    <script src="../js/group-chat-model.js"></script>
+    <script>
+      window.POCKET_LAB_DB_NAME =
+        "pocket-lab-memory-migration-test-" + Date.now();
+    </script>
+    <script src="../js/storage.js"></script>
+    <script src="../js/media.js"></script>
+    <script src="../js/backup.js"></script>
+    <script src="./memory-storage-import.cases.js"></script>
+    <script>
+      (async () => {
+        const result = document.getElementById("result");
+        const dbName = window.POCKET_LAB_DB_NAME;
+        const setStage = (stage) => {
+          result.textContent = "RUNNING " + stage;
+        };
+
+        function requestToPromise(request) {
+          return new Promise((resolve, reject) => {
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          });
+        }
+
+        try {
+          setStage("import-validation");
+          const importResult =
+            window.PocketLabMemoryStorageImportCases.run(
+              window.PocketLabStorage,
+            );
+          const oldBackup = window.PocketLabBackup.validateAndPrepare({
+            format: "pocket-lab-backup",
+            schemaVersion: 4,
+            characters: [],
+            messages: [],
+            worldBooks: [],
+            groupChats: [],
+            appData: [],
+            images: [],
+          });
+          if (
+            !oldBackup.preserveMemories ||
+            oldBackup.replaceMemoryCounters
+          ) {
+            throw new Error(
+              "backup wrapper did not preserve memories from pre-v5 files",
+            );
+          }
+
+          setStage("delete-database");
+          await new Promise((resolve, reject) => {
+            const request = indexedDB.deleteDatabase(dbName);
+            request.onsuccess = () => resolve();
+            request.onerror = () => reject(request.error);
+            request.onblocked = () => reject(new Error("delete blocked"));
+          });
+
+          setStage("create-v4-database");
+          let resolveUpgrade;
+          let rejectUpgrade;
+          const upgradeComplete = new Promise((resolve, reject) => {
+            resolveUpgrade = resolve;
+            rejectUpgrade = reject;
+          });
+          const legacyRequest = indexedDB.open(dbName, 4);
+          legacyRequest.onupgradeneeded = () => {
+            const upgradeTransaction = legacyRequest.transaction;
+            upgradeTransaction.oncomplete = () => resolveUpgrade();
+            upgradeTransaction.onerror = () =>
+              rejectUpgrade(upgradeTransaction.error);
+            const store = legacyRequest.result.createObjectStore("memories", {
+              keyPath: "id",
+            });
+            store.put({
+              id: "memory-v4",
+              characterId: "primary-character",
+              type: "short",
+              title: "V4 memory",
+              content: "Migrated summary.",
+              createdAt: 4321,
+            });
+          };
+          const legacyDatabase = await requestToPromise(legacyRequest);
+          setStage("wait-v4-transaction");
+          await upgradeComplete;
+          legacyDatabase.close();
+
+          setStage("open-v5-database");
+          await window.PocketLabStorage.open();
+          setStage("read-migrated-memory");
+          const memories = await window.PocketLabStorage.getMemories(
+            "primary-character",
+          );
+          const counters =
+            await window.PocketLabStorage.listMemoryCounters();
+          const migrated = memories.find((record) => record.id === "memory-v4");
+          const counter = counters.find(
+            (record) => record.roleId === "primary-character",
+          );
+
+          if (!migrated || migrated.summary !== "Migrated summary.") {
+            throw new Error("v4 memory record was not migrated");
+          }
+          if (!counter || counter.shortMemoryCount !== 1) {
+            throw new Error("v4 role counter was not backfilled");
+          }
+
+          setStage("backup-round-trip");
+          const pngBytes = Uint8Array.from(
+            atob(
+              "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+            ),
+            (character) => character.charCodeAt(0),
+          );
+          const avatarBlob = new Blob([pngBytes], { type: "image/png" });
+          const backgroundBlob = new Blob([pngBytes], {
+            type: "image/png",
+          });
+          const backupCharacter = await window.PocketLabStorage.saveCharacter(
+            {
+              id: "backup-role",
+              name: "Backup Role",
+              persona: "Backup persona.",
+              worldBookId: "",
+              selfProfileId: "",
+              maxConsecutiveMessages: 3,
+              createdAt: 10,
+              updatedAt: 10,
+            },
+            avatarBlob,
+            backgroundBlob,
+          );
+          await window.PocketLabStorage.saveMessagesForCharacter(
+            "backup-role",
+            [
+              {
+                id: "backup-message-1",
+                role: "user",
+                content: "Backup message",
+                createdAt: 11,
+              },
+            ],
+          );
+          await window.PocketLabStorage.saveMemory({
+            id: "backup-memory",
+            roleId: "backup-role",
+            type: "short",
+            title: "Backup memory",
+            summary: "Backup summary.",
+            status: "sent",
+            createTime: 12,
+          });
+
+          const apiKeyMarker = "placeholder-backup-key-not-real";
+          window.localStorage.setItem("pocket-lab-api-key", apiKeyMarker);
+          let backupJson;
+          try {
+            backupJson = await window.PocketLabBackup.createJson();
+          } finally {
+            window.localStorage.removeItem("pocket-lab-api-key");
+          }
+          const backup = JSON.parse(backupJson);
+          if (backupJson.includes(apiKeyMarker)) {
+            throw new Error("backup included a local API key");
+          }
+          if (
+            !backup.images.some(
+              (image) =>
+                image.id === backupCharacter.avatarId &&
+                image.dataUrl.startsWith("data:image/png;base64,"),
+            )
+          ) {
+            throw new Error("avatar Blob was not exported as Base64");
+          }
+          if (
+            !backup.memories.some(
+              (memory) =>
+                memory.id === "backup-memory" &&
+                memory.summary === "Backup summary.",
+            )
+          ) {
+            throw new Error("memory was not included in backup");
+          }
+
+          setStage("backup-clear-and-import");
+          for (const storeName of [
+            "characters",
+            "messages",
+            "memories",
+            "memoryCounters",
+            "images",
+          ]) {
+            await window.PocketLabStorage.clearStoreForTests(storeName);
+          }
+          const roundTripCounts =
+            await window.PocketLabBackup.importJson(backupJson);
+          const restoredCharacter =
+            await window.PocketLabStorage.getCharacter("backup-role");
+          const restoredMessages =
+            await window.PocketLabStorage.getMessages("backup-role");
+          const restoredMemories =
+            await window.PocketLabStorage.getMemories("backup-role");
+          const restoredAvatar = restoredCharacter
+            ? await window.PocketLabStorage.getImageBlob(
+                restoredCharacter.avatarId,
+              )
+            : null;
+          const restoredBackground = restoredCharacter
+            ? await window.PocketLabStorage.getImageBlob(
+                restoredCharacter.chatBackgroundImageId,
+              )
+            : null;
+          if (!restoredCharacter || restoredCharacter.name !== "Backup Role") {
+            throw new Error("character text did not survive backup import");
+          }
+          if (
+            restoredMessages.length !== 1 ||
+            restoredMessages[0].content !== "Backup message"
+          ) {
+            throw new Error("message text did not survive backup import");
+          }
+          if (
+            !restoredMemories.some(
+              (memory) =>
+                memory.id === "backup-memory" &&
+                memory.summary === "Backup summary.",
+            )
+          ) {
+            throw new Error("memory did not survive backup import");
+          }
+          if (
+            !(restoredAvatar instanceof Blob) ||
+            restoredAvatar.type !== "image/png" ||
+            restoredAvatar.size !== avatarBlob.size
+          ) {
+            throw new Error("avatar Blob did not survive backup import");
+          }
+          if (
+            !(restoredBackground instanceof Blob) ||
+            restoredBackground.type !== "image/png" ||
+            restoredBackground.size !== backgroundBlob.size
+          ) {
+            throw new Error("chat background Blob did not survive backup import");
+          }
+
+          setStage("old-backup-preserves-memories");
+          const oldSchemaBackup = {
+            ...backup,
+            schemaVersion: 4,
+            memories: undefined,
+            memoryCounters: undefined,
+          };
+          const oldPrepared =
+            window.PocketLabBackup.validateAndPrepare(oldSchemaBackup);
+          if (!oldPrepared.preserveMemories) {
+            throw new Error("old backup wrapper did not preserve memories");
+          }
+          await window.PocketLabBackup.importBackup(oldSchemaBackup);
+          const preservedMemories =
+            await window.PocketLabStorage.getMemories("backup-role");
+          const rawPreservedMemories =
+            await window.PocketLabStorage.readAll("memories");
+          if (
+            !preservedMemories.some(
+              (memory) =>
+                memory.id === "backup-memory" &&
+                memory.summary === "Backup summary.",
+            )
+          ) {
+            throw new Error(
+              "old backup import deleted an existing memory: " +
+                JSON.stringify({
+                  filtered: preservedMemories,
+                  raw: rawPreservedMemories,
+                }),
+            );
+          }
+
+          setStage("complete");
+          const passedText = [
+            "PASS",
+            `importMemories=${importResult.importedMemories}`,
+            `importCounters=${importResult.importedCounters}`,
+            `rejections=${importResult.validatedRejections}`,
+            "databaseVersion=" + window.PocketLabStorage.dbVersion,
+            "migratedMemory=" + migrated.id,
+            "shortCounter=" + counter.shortMemoryCount,
+            "backupImages=" + backup.images.length,
+            "backupMessages=" + roundTripCounts.messages,
+            "preservedMemory=" + preservedMemories[0].id,
+          ].join(" ");
+          result.textContent = passedText;
+          document.title = passedText;
+        } catch (error) {
+          const failedText = "FAIL " + String((error && error.stack) || error);
+          result.textContent = failedText;
+          document.title = failedText.split("\n")[0];
+        }
+      })();
+    </script>
+  </body>
+</html>

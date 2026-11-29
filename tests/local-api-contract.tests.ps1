@@ -135,6 +135,31 @@ try {
     throw "Empty chat configuration should return HTTP 400 with incomplete_config and a next step. Body: $($chatResponse.Body)"
   }
 
+  $oversizedPersonaChatJson = [ordered]@{
+    apiUrl = "http://127.0.0.1:9/v1"
+    apiKey = "placeholder-local-key"
+    modelName = "test-model"
+    characterName = "Test Character"
+    persona = ("x" * 30001)
+    messages = @(
+      [ordered]@{
+        role = "user"
+        content = "Hello"
+      }
+    )
+  } | ConvertTo-Json -Depth 8 -Compress
+  $oversizedPersonaResponse = Invoke-JsonPost `
+    -Url "$baseUrl/api/chat" `
+    -Json $oversizedPersonaChatJson
+  if (
+    $oversizedPersonaResponse.StatusCode -ne 400 -or
+    $oversizedPersonaResponse.Json.ok -ne $false -or
+    $oversizedPersonaResponse.Json.error.title -ne "角色人设过长" -or
+    [string]$oversizedPersonaResponse.Json.error.message -notmatch "30000"
+  ) {
+    throw "A character persona over 30000 characters should return HTTP 400 with the updated limit. Body: $($oversizedPersonaResponse.Body)"
+  }
+
   $mockPort = Get-FreeTcpPort
   $recordPath = Join-Path $root "work\local-world-book-provider-record.json"
   if (Test-Path -LiteralPath $recordPath) {
@@ -161,6 +186,7 @@ try {
     throw "The mock provider did not start."
   }
 
+  $maximumCharacterPersona = ("P" * 30000)
   $worldBookChatJson = [ordered]@{
     apiUrl = "http://127.0.0.1:$mockPort/v1"
     apiKey = "placeholder-local-world-book-key"
@@ -168,7 +194,7 @@ try {
     systemPrompt = "CLIENT_OVERRIDE_MUST_BE_IGNORED"
     globalSystemPrompt = "CLIENT_GLOBAL_OVERRIDE_MUST_BE_IGNORED"
     characterName = "Test Character"
-    persona = "Test persona."
+    persona = $maximumCharacterPersona
     userProfile = [ordered]@{
       name = "Test User"
       persona = "User profile must enter the system prompt."
@@ -211,6 +237,7 @@ try {
     $systemContent -notmatch "User profile must enter the system prompt." -or
     $systemContent -notmatch "Test World Book" -or
     $systemContent -notmatch "World Book content must enter the system prompt." -or
+    -not $systemContent.Contains($maximumCharacterPersona) -or
     $systemContent -match "CLIENT_MESSAGE_SYSTEM_OVERRIDE_MUST_BE_IGNORED" -or
     $record.messages.Count -ne 2 -or
     $record.messages[1].content -ne "Hello"
@@ -221,7 +248,7 @@ try {
     throw "Unexpected content was inserted into the system prompt."
   }
 
-  Write-Host "Local API contract test passed: incomplete settings return HTTP 400 with guidance, server-side global character rules are first, client overrides are ignored, and user profile plus World Book content reach the provider through the system prompt."
+  Write-Host "Local API contract test passed: incomplete settings return HTTP 400 with guidance, the 30000-character character persona boundary is enforced, server-side global character rules are first, client overrides are ignored, and user profile plus World Book content reach the provider through the system prompt."
 } finally {
   if ($null -ne $mockProcess -and -not $mockProcess.HasExited) {
     Stop-Process -Id $mockProcess.Id -Force -ErrorAction SilentlyContinue

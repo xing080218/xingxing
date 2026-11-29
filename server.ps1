@@ -9,6 +9,7 @@ $ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $characterSystemPromptPath = Join-Path $root "prompts\character-system-prompt.md"
+$maxCharacterPersonaLength = 30000
 if (-not (Test-Path -LiteralPath $characterSystemPromptPath -PathType Leaf)) {
   throw "缺少全局角色行为规则文档：$characterSystemPromptPath"
 }
@@ -369,10 +370,10 @@ function Handle-ApiChat {
     return
   }
 
-  if ($persona.Length -gt 4000) {
+  if ($persona.Length -gt $maxCharacterPersonaLength) {
     Send-Json -Stream $Stream -StatusCode 400 -Payload ([ordered]@{
       ok = $false
-      error = New-ConnectionError -Title "角色人设过长" -Message "人设超过 4000 个字符。" -NextStep "精简角色人设后保存，再重新发送消息。"
+      error = New-ConnectionError -Title "角色人设过长" -Message "人设超过 $maxCharacterPersonaLength 个字符。" -NextStep "精简角色人设后保存，再重新发送消息。"
     })
     return
   }

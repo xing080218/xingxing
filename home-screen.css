@@ -1,5 +1,7 @@
 .app-grid {
   --home-app-icon-size: clamp(34px, 13.7cqw, 58px);
+  --home-app-gap: clamp(7px, 1.55cqh, 13px);
+  --home-app-label-size: calc(var(--global-font-size) - 4px);
   flex: 1 1 0;
   min-height: 0;
   width: 100%;
@@ -17,6 +19,7 @@
 }
 
 .home-app-slot {
+  font-size: var(--home-app-label-size);
   position: relative;
   display: flex;
   align-items: stretch;
@@ -37,12 +40,31 @@
 
 .home-view.is-editing .home-app-slot.is-empty {
   visibility: visible;
-  border: 1px dashed rgba(59, 119, 149, 0.26);
-  background: rgba(235, 249, 255, 0.18);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32);
 }
 
-.home-view.is-editing .home-app-slot.is-drop-slot {
+.home-view.is-editing .home-app-slot.is-empty::after,
+.home-view.is-editing .home-app-slot.is-drop-slot::after {
+  content: "";
+  position: absolute;
+  top: calc(
+    50% -
+    var(--home-app-icon-size) / 2 -
+    var(--home-app-gap) / 2 -
+    0.55em
+  );
+  left: 50%;
+  box-sizing: border-box;
+  width: var(--home-app-icon-size);
+  height: var(--home-app-icon-size);
+  border: 1px dashed rgba(59, 119, 149, 0.26);
+  border-radius: clamp(10px, 2.8cqw, 13px);
+  background: rgba(235, 249, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32);
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.home-view.is-editing .home-app-slot.is-drop-slot::after {
   border-color: rgba(42, 111, 145, 0.72);
   background: rgba(186, 229, 248, 0.52);
   box-shadow:
@@ -54,7 +76,7 @@
   min-height: 0;
   overflow: hidden;
   justify-content: center;
-  gap: clamp(7px, 1.55cqh, 13px);
+  gap: var(--home-app-gap);
   border-radius: 17px;
   touch-action: none;
   user-select: none;
@@ -251,6 +273,7 @@
 
 @media (max-width: 360px) {
   .app-grid {
+    --home-app-gap: clamp(7px, 1.55cqh, 10px);
     column-gap: 0;
   }
 
@@ -268,7 +291,6 @@
 
   .home-app-tile {
     min-height: 0;
-    gap: clamp(7px, 1.55cqh, 10px);
   }
 
   .home-app-slot {
@@ -278,6 +300,9 @@
 
 @media (max-height: 500px) and (orientation: landscape) {
   .app-grid {
+    --home-app-icon-size: clamp(24px, 8.1cqh, 32px);
+    --home-app-gap: clamp(1px, 0.55cqh, 2.5px);
+    --home-app-label-size: min(calc(var(--global-font-size) - 4px), 8px);
     width: 100%;
     grid-template-rows: repeat(4, minmax(0, clamp(38px, 11.8cqh, 47px)));
     gap: 2px;
@@ -307,18 +332,12 @@
 
   .home-app-tile {
     min-height: 0;
-    gap: clamp(1px, 0.55cqh, 2.5px);
-    font-size: min(calc(var(--global-font-size) - 4px), 8px);
   }
 
   .home-app-slot {
     min-height: 0;
   }
 
-  .home-app-tile .app-icon {
-    width: clamp(24px, 8.1cqh, 32px);
-    height: clamp(24px, 8.1cqh, 32px);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

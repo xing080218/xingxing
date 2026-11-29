@@ -1,10 +1,11 @@
 .app-grid {
   --home-app-icon-size: clamp(34px, 13.7cqw, 58px);
   --home-app-gap: clamp(7px, 1.55cqh, 13px);
+  --home-app-column-inset: clamp(6px, 2.7cqw, 10px);
   --home-app-label-size: calc(var(--global-font-size) - 4px);
   flex: 1 1 0;
   min-height: 0;
-  width: 100%;
+  width: calc(100% - var(--home-app-column-inset) * 2);
   align-self: stretch;
   height: auto;
   overflow: hidden;
@@ -14,7 +15,7 @@
   align-items: stretch;
   align-content: start;
   padding: 2px 0;
-  margin: -2px;
+  margin: -2px auto;
   overscroll-behavior: none;
 }
 

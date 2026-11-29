@@ -16,7 +16,7 @@
   const MIN_CONSECUTIVE_MESSAGES = 1;
   const MAX_CONSECUTIVE_MESSAGES = 10;
   const MAX_CHARACTER_NAME_LENGTH = 24;
-  const MAX_PERSONA_LENGTH = 4000;
+  const MAX_PERSONA_LENGTH = 30000;
   const defaultCharacter = Object.freeze({
     id: PRIMARY_CHARACTER_ID,
     name: "小雾",

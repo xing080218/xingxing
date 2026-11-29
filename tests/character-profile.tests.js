@@ -4,6 +4,8 @@ const assert = require("node:assert/strict");
 const profile = require("../js/character-profile.js");
 
 function runTests() {
+  assert.equal(profile.MAX_PERSONA_LENGTH, 30000);
+
   assert.equal(profile.normalizeMaxConsecutiveMessages("4"), 4);
   assert.equal(profile.normalizeMaxConsecutiveMessages(0), 1);
   assert.equal(profile.normalizeMaxConsecutiveMessages(99), 10);
@@ -30,6 +32,15 @@ function runTests() {
   assert.equal(character.maxConsecutiveMessages, 7);
   assert.equal(character.isBlocked, true);
   assert.equal("userProfile" in character, false);
+
+  const maximumPersona = profile.normalizeCharacter({
+    persona: "文".repeat(profile.MAX_PERSONA_LENGTH),
+  });
+  assert.equal(maximumPersona.persona.length, 30000);
+  const oversizedPersona = profile.normalizeCharacter({
+    persona: "文".repeat(profile.MAX_PERSONA_LENGTH + 1),
+  });
+  assert.equal(oversizedPersona.persona.length, 30000);
 
   const fallbackCharacter = profile.normalizeCharacter({}, {
     defaultId: profile.PRIMARY_CHARACTER_ID,

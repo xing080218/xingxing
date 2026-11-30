@@ -1244,7 +1244,12 @@
       if (!characterIds.has(characterId)) {
         throw new Error(`聊天记录 ${record.id} 引用了备份中不存在的角色 ${characterId}。`);
       }
-      return { ...record, id: record.id.trim(), characterId };
+      return {
+        ...record,
+        id: record.id.trim(),
+        characterId,
+        chatMode: record.chatMode === "offline" ? "offline" : "online",
+      };
     });
     return { messages, messageIds };
   }

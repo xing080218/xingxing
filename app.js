@@ -129,7 +129,9 @@ const state = {
   streamPreview: {
     turnId: "",
     text: "",
+    chatMode: "online",
   },
+  chatMode: "online",
   isSavingCharacter: false,
   isChangingLockPassword: false,
   avatarDraftBlob: null,
@@ -148,6 +150,30 @@ const elements = {};
 let messageSaveChain = Promise.resolve();
 let characterSaveChain = Promise.resolve();
 let characterListRenderSequence = 0;
+
+function getChatMode(value) {
+  return (
+    window.PocketLabChatMode?.normalizeChatMode?.(value) ||
+    (String(value || "").trim().toLowerCase() === "offline"
+      ? "offline"
+      : "online")
+  );
+}
+
+function isOfflineChatMode(value) {
+  return getChatMode(value) === "offline";
+}
+
+function getChatHistoryPrefix(value) {
+  return isOfflineChatMode(value) ? "[线下聊天]" : "[线上聊天]";
+}
+
+function renderOfflineNarrative(value) {
+  if (window.PocketLabChatMode?.renderOfflineNarrativeHtml) {
+    return window.PocketLabChatMode.renderOfflineNarrativeHtml(value);
+  }
+  return escapeHtml(String(value || "")).replace(/\n/g, "<br />");
+}
 
 document.addEventListener("DOMContentLoaded", initializeApp);
 
@@ -305,6 +331,7 @@ function cacheElements() {
     "chat-empty-description",
     "chat-message-list",
     "chat-form",
+    "chat-mode-switch",
     "chat-block-notice",
     "chat-input",
     "send-chat",
@@ -523,6 +550,7 @@ function bindEvents() {
   });
   elements["backup-file"].addEventListener("change", importBackupFile);
   elements["chat-form"].addEventListener("submit", handleChatSubmit);
+  elements["chat-mode-switch"].addEventListener("click", handleChatModeSwitch);
   elements["chat-message-list"].addEventListener("click", handleChatMessageAction);
   elements["reply-pending-batch"].addEventListener("click", handleReplyPendingBatch);
   elements["chat-input"].addEventListener("input", () => {
@@ -1627,6 +1655,7 @@ function normalizeStoredMessage(value, options = {}) {
         : retracted
           ? "turn"
           : "",
+    chatMode: getChatMode(value.chatMode),
   };
 
   if (hasConsecutiveSnapshot) {
@@ -2000,6 +2029,7 @@ function updateChatHeaderEmotion() {
       (message) =>
         message.role === "assistant" &&
         !message.retracted &&
+        !isOfflineChatMode(message.chatMode) &&
         (!characterId ||
           !message.characterId ||
           message.characterId === characterId),
@@ -2169,9 +2199,50 @@ function updateBatchControls() {
       : "总结并回复";
 }
 
+function updateChatModeControls() {
+  const control = elements["chat-mode-switch"];
+  if (!control) return;
+
+  const hasCharacter = Boolean(
+    state.activeCharacterId && state.character?.id,
+  );
+  const disabled =
+    !hasCharacter ||
+    isChatInteractionLocked() ||
+    getPendingMessages().length > 0;
+
+  control.querySelectorAll("[data-chat-mode]").forEach((button) => {
+    const mode = getChatMode(button.dataset.chatMode);
+    const isActive = mode === getChatMode(state.chatMode);
+    button.classList.toggle("is-active", isActive);
+    button.setAttribute("aria-pressed", String(isActive));
+    button.disabled = disabled;
+  });
+}
+
+function handleChatModeSwitch(event) {
+  const target =
+    event.target instanceof Element
+      ? event.target.closest("[data-chat-mode]")
+      : null;
+  if (!target || !elements["chat-mode-switch"].contains(target)) return;
+  if (isChatInteractionLocked()) return;
+  if (getPendingMessages().length) {
+    showToast("先总结并回复当前消息，再切换聊天模式。");
+    return;
+  }
+
+  const nextMode = getChatMode(target.dataset.chatMode);
+  if (nextMode === getChatMode(state.chatMode)) return;
+  state.chatMode = nextMode;
+  updateChatModeControls();
+  renderChat();
+}
+
 function updateChatConnectionUI() {
   elements["chat-connection-warning"].classList.toggle("is-hidden", state.connected);
   updateBatchControls();
+  updateChatModeControls();
   updateSendButton();
 }
 
@@ -2181,6 +2252,9 @@ function renderChat() {
 
   const messageHtml = buildMessageListHtml();
   const streamPreviewText = state.streamPreview.text;
+  const streamMode = getChatMode(
+    state.streamPreview.chatMode || state.chatMode,
+  );
   const typingHtml = state.isReplying
     ? `
       <div class="chat-typing-row">
@@ -2189,7 +2263,7 @@ function renderChat() {
         </div>
         ${
           streamPreviewText
-            ? `<div class="message-bubble chat-stream-preview" data-chat-stream-preview>${escapeHtml(streamPreviewText)}</div>`
+            ? buildChatStreamPreviewHtml(streamPreviewText, streamMode)
             : `<div class="typing-bubble" aria-label="正在回复">
                 <span></span><span></span><span></span>
               </div>`
@@ -2208,6 +2282,7 @@ function renderChat() {
     ? "正在回复"
     : "正在总结并回复";
   updateBatchControls();
+  updateChatModeControls();
   updateSendButton();
   hydrateIcons();
 
@@ -2223,6 +2298,15 @@ function buildMessageHtml(message) {
   const turnId = getTurnId(message);
   const canEdit = isLatestTurn(turnId);
   const menuHtml = buildMessageMenuHtml(message, canEdit);
+
+  if (isOfflineChatMode(message.chatMode)) {
+    return buildOfflineMessageHtml(message, {
+      isUser,
+      time,
+      failureHtml,
+      menuHtml,
+    });
+  }
 
   if (isUser) {
     return `
@@ -2268,6 +2352,45 @@ function buildMessageHtml(message) {
       </div>
       <div class="message-body">
         <div class="assistant-bubbles">${bubbles}</div>
+        ${metaHtml}
+      </div>
+    </div>
+  `;
+}
+
+function buildOfflineMessageHtml(message, { isUser, time, failureHtml, menuHtml }) {
+  const isRevealing = state.replyReveal.messageId === message.id;
+  const content = message.content || message.speech || "";
+  const narrative = renderOfflineNarrative(content);
+  const metaHtml = isRevealing
+    ? ""
+    : `
+      <div class="message-meta">
+        <span class="message-time">${escapeHtml(time)}</span>
+        ${menuHtml}
+      </div>
+    `;
+
+  if (isUser) {
+    return `
+      <div class="message-row message-row-user offline-message-row offline-message-row-user" data-message-id="${escapeHtml(message.id)}" data-turn-id="${escapeHtml(getTurnId(message))}">
+        <div class="offline-message-body">
+          <span class="offline-message-label">你</span>
+          <div class="offline-message-copy">${narrative}</div>
+          ${metaHtml}
+        </div>
+      </div>
+      ${failureHtml}
+    `;
+  }
+
+  return `
+    <div class="message-row message-row-assistant offline-message-row" data-message-id="${escapeHtml(message.id)}" data-turn-id="${escapeHtml(getTurnId(message))}">
+      <div class="message-avatar-wrap">
+        <div class="message-avatar" data-assistant-avatar></div>
+      </div>
+      <div class="offline-message-body">
+        <div class="offline-message-copy">${narrative}</div>
         ${metaHtml}
       </div>
     </div>
@@ -2466,6 +2589,7 @@ function updateSendButton() {
     interactionLocked || !hasCharacter;
   elements["block-character-button"].disabled =
     interactionLocked || !hasCharacter;
+  updateChatModeControls();
 }
 
 function openCharacterEditor() {
@@ -3027,6 +3151,7 @@ async function switchCharacter(characterId, options = {}) {
     ensureMessageTurns();
     state.activeCharacterId = characterId;
     state.character = nextCharacter;
+    state.chatMode = "online";
     window.PocketLabSettings.saveActiveCharacterId(characterId);
     elements["chat-input"].value = "";
     resizeChatInput();
@@ -3522,6 +3647,9 @@ function handleChatSubmit(event) {
   }
 
   const nextContent = content.slice(0, 4000);
+  const chatMode = getChatMode(
+    (pendingMessages[0] && pendingMessages[0].chatMode) || state.chatMode,
+  );
   const message = {
     id: createId(),
     characterId: state.activeCharacterId,
@@ -3535,6 +3663,7 @@ function handleChatSubmit(event) {
     pendingReply: true,
     batchId: (pendingMessages[0] && pendingMessages[0].batchId) || `batch-${createId()}`,
     batchIndex: nextBatchIndex,
+    chatMode,
   };
 
   if (
@@ -3562,17 +3691,27 @@ function buildProviderMessages(requestInput) {
 
   ensureMessageTurns();
   const currentTurnId = getTurnId(currentMessages[0]);
+  const currentMode = getChatMode(
+    currentMessages[0].chatMode || state.chatMode,
+  );
   const recentHistory = chatTurnModel.getCompletedHistory(
     state.messages,
     currentTurnId,
-    { limit: 20 },
+    { limit: 20, includeChatMode: true },
   );
+  const historyWithMode = recentHistory.map((message) => ({
+    role: message.role,
+    content: `${getChatHistoryPrefix(message.chatMode)}\n${message.content}`,
+  }));
 
-  const summaryPrompt = window.PocketLabChatSummary.buildPrompt(currentMessages);
+  const summaryPrompt = window.PocketLabChatSummary.buildPrompt(
+    currentMessages,
+    currentMode,
+  );
   if (!summaryPrompt) return [];
 
   return [
-    ...recentHistory,
+    ...historyWithMode,
     {
       role: "user",
       content: summaryPrompt,
@@ -3620,6 +3759,13 @@ function toggleCharacterThought(messageId) {
   );
 }
 
+function buildChatStreamPreviewHtml(text, mode) {
+  if (isOfflineChatMode(mode)) {
+    return `<div class="offline-stream-preview" data-chat-stream-preview>${renderOfflineNarrative(text)}</div>`;
+  }
+  return `<div class="message-bubble chat-stream-preview" data-chat-stream-preview>${escapeHtml(text)}</div>`;
+}
+
 function updateChatStreamPreview(text) {
   const value = String(text || "");
   state.streamPreview.text = value;
@@ -3627,7 +3773,11 @@ function updateChatStreamPreview(text) {
     "[data-chat-stream-preview]",
   );
   if (preview) {
-    preview.textContent = value;
+    if (isOfflineChatMode(state.streamPreview.chatMode)) {
+      preview.innerHTML = renderOfflineNarrative(value);
+    } else {
+      preview.textContent = value;
+    }
     scrollChatToBottom();
     return;
   }
@@ -3638,6 +3788,7 @@ function resetChatStreamPreview() {
   state.streamPreview = {
     turnId: "",
     text: "",
+    chatMode: "online",
   };
 }
 
@@ -3800,6 +3951,10 @@ async function requestSummaryReply(messages, config) {
   );
   if (!requestMessages.length) return;
 
+  const requestMode = getChatMode(
+    requestMessages[0].chatMode || state.chatMode,
+  );
+  state.chatMode = requestMode;
   const requestCharacter = { ...activeCharacter };
   const requestCharacterId = requestCharacter.id;
   state.isReplying = true;
@@ -3813,11 +3968,13 @@ async function requestSummaryReply(messages, config) {
 
   let boundWorldBook = null;
   let assistantReplyLines = [];
+  let assistantNarrative = "";
   let assistantEmotion = "";
   let assistantThought = "";
   let assistantMessage = null;
   let failure = null;
   let streamReveal = null;
+  let streamedNarrative = "";
 
   if (requestCharacter.worldBookId) {
     try {
@@ -3862,6 +4019,7 @@ async function requestSummaryReply(messages, config) {
         roleId: requestCharacterId,
         characterName: requestCharacter.name,
         persona: requestCharacter.persona,
+        chatMode: requestMode,
         messages: buildProviderMessages(requestMessages),
       };
       if (boundWorldBook) {
@@ -3895,19 +4053,22 @@ async function requestSummaryReply(messages, config) {
         };
       }
 
+      const requiresEmotionParser = !isOfflineChatMode(requestMode);
       if (
         !window.PocketLabChatStream ||
         typeof window.PocketLabChatStream.requestChatStream !== "function" ||
-        !window.PocketLabCharacterEmotion ||
-        typeof window.PocketLabCharacterEmotion.createStreamingParser !==
-          "function" ||
-        !window.PocketLabChatStreamReveal
+        !window.PocketLabChatStreamReveal ||
+        (requiresEmotionParser &&
+          (!window.PocketLabCharacterEmotion ||
+            typeof window.PocketLabCharacterEmotion.createStreamingParser !==
+              "function"))
       ) {
         throw new Error("流式聊天前端模块没有正确加载，请刷新页面后重试。");
       }
 
-      const parser =
-        window.PocketLabCharacterEmotion.createStreamingParser();
+      const parser = requiresEmotionParser
+        ? window.PocketLabCharacterEmotion.createStreamingParser()
+        : null;
       streamReveal = window.PocketLabChatStreamReveal.create({
         delay: 12,
         onRender(text) {
@@ -3917,48 +4078,74 @@ async function requestSummaryReply(messages, config) {
       state.streamPreview = {
         turnId: requestMessages[0].turnId,
         text: "",
+        chatMode: requestMode,
       };
 
       const enrichedRequestBody =
-        (await window.PocketLabCharacterEmotionContext?.enrichRequest?.(
-          requestBody,
-          requestCharacterId,
-          state.messages,
-        )) || requestBody;
+        isOfflineChatMode(requestMode)
+          ? requestBody
+          : (await window.PocketLabCharacterEmotionContext?.enrichRequest?.(
+              requestBody,
+              requestCharacterId,
+              state.messages,
+            )) || requestBody;
 
       await window.PocketLabChatStream.requestChatStream({
         body: enrichedRequestBody,
         signal: controller.signal,
         onDelta(delta) {
-          const parsedDelta = parser.feed(delta);
-          if (parsedDelta.speechDelta) {
+          if (isOfflineChatMode(requestMode)) {
+            streamedNarrative += String(delta || "");
+            streamReveal.push(delta);
+            return;
+          }
+          const parsedDelta = parser?.feed(delta);
+          if (parsedDelta && parsedDelta.speechDelta) {
             streamReveal.push(parsedDelta.speechDelta);
           }
         },
       });
 
-      const parsedReply = parser.finish();
-      await streamReveal.finish();
-      const reply = String(parsedReply.speech || "").trim();
-      const normalizedReply =
-        window.PocketLabChatSummary.normalizeReply(reply);
-      const replyLines = characterProfile.limitReplyLines(
-        splitReplyLines(normalizedReply),
-        requestCharacter.maxConsecutiveMessages,
-      );
-      if (!replyLines.length) {
-        failure = {
-          title: "模型没有返回可显示的话",
-          message:
-            "流式请求已经完成，但 <speech> 标签里没有可显示的文字。",
-          nextStep:
-            "点击“重新总结并回复”；如果连续出现，请确认模型支持流式输出并能按 XML 格式返回。",
-          status: 0,
-        };
+      if (isOfflineChatMode(requestMode)) {
+        await streamReveal.finish();
+        const narrative =
+          window.PocketLabChatMode?.normalizeOfflineText?.(streamedNarrative) ||
+          String(streamedNarrative || "").trim();
+        if (!narrative) {
+          failure = {
+            title: "模型没有返回线下叙事",
+            message: "流式请求已经完成，但没有可显示的线下叙事文字。",
+            nextStep: "点击“重新总结并回复”；如果连续出现，请确认模型支持流式输出。",
+            status: 0,
+          };
+        } else {
+          assistantNarrative = narrative;
+          assistantReplyLines = [narrative];
+        }
       } else {
-        assistantReplyLines = replyLines;
-        assistantEmotion = parsedReply.emotion;
-        assistantThought = parsedReply.thought;
+        const parsedReply = parser.finish();
+        await streamReveal.finish();
+        const reply = String(parsedReply.speech || "").trim();
+        const normalizedReply =
+          window.PocketLabChatSummary.normalizeReply(reply);
+        const replyLines = characterProfile.limitReplyLines(
+          splitReplyLines(normalizedReply),
+          requestCharacter.maxConsecutiveMessages,
+        );
+        if (!replyLines.length) {
+          failure = {
+            title: "模型没有返回可显示的话",
+            message:
+              "流式请求已经完成，但 <speech> 标签里没有可显示的文字。",
+            nextStep:
+              "点击“重新总结并回复”；如果连续出现，请确认模型支持流式输出并能按 XML 格式返回。",
+            status: 0,
+          };
+        } else {
+          assistantReplyLines = replyLines;
+          assistantEmotion = parsedReply.emotion;
+          assistantThought = parsedReply.thought;
+        }
       }
     }
   } catch (error) {
@@ -3998,11 +4185,14 @@ async function requestSummaryReply(messages, config) {
       id: createId(),
       characterId: requestCharacterId,
       role: "assistant",
-      content: assistantReplyLines.join("\n"),
-      speech: assistantReplyLines.join("\n"),
+      content:
+        assistantNarrative || assistantReplyLines.join("\n"),
+      speech:
+        assistantNarrative || assistantReplyLines.join("\n"),
       emotion: assistantEmotion,
       thought: assistantThought,
       replyLines: assistantReplyLines,
+      chatMode: requestMode,
       maxConsecutiveMessages: characterProfile.normalizeMaxConsecutiveMessages(
         requestCharacter.maxConsecutiveMessages,
       ),

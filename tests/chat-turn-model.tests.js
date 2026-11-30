@@ -163,4 +163,45 @@ assert.equal(failedTurn[1].failed, false);
 assert.equal(failedTurn[1].pendingReply, true);
 assert.equal(getPendingTurn(failedTurn).batchId, "batch-failed-user-1");
 
+const mixedModeHistory = [
+  message("online-user", "user", "online question", { chatMode: "online" }),
+  message("online-assistant", "assistant", "online answer", {
+    chatMode: "online",
+  }),
+  message("offline-user", "user", "offline scene", { chatMode: "offline" }),
+  message("offline-assistant", "assistant", "offline answer", {
+    chatMode: "offline",
+  }),
+  message("current-user", "user", "current question", {
+    pendingReply: true,
+    chatMode: "online",
+  }),
+];
+assert.deepEqual(
+  getCompletedHistory(mixedModeHistory, "turn-current-user", {
+    includeChatMode: true,
+  }),
+  [
+    { role: "user", content: "online question", chatMode: "online" },
+    { role: "assistant", content: "online answer", chatMode: "online" },
+    { role: "user", content: "offline scene", chatMode: "offline" },
+    { role: "assistant", content: "offline answer", chatMode: "offline" },
+  ],
+);
+
+const legacyModeHistory = [
+  message("legacy-user", "user", "legacy question"),
+  message("legacy-assistant", "assistant", "legacy answer"),
+  message("legacy-current", "user", "legacy current", { pendingReply: true }),
+];
+assert.deepEqual(
+  getCompletedHistory(legacyModeHistory, "turn-legacy-current", {
+    includeChatMode: true,
+  }),
+  [
+    { role: "user", content: "legacy question", chatMode: "online" },
+    { role: "assistant", content: "legacy answer", chatMode: "online" },
+  ],
+);
+
 console.log("Chat turn model tests passed.");

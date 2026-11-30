@@ -1,5 +1,5 @@
 (function attachChatStreamClient(root, factory) {
-  const api = factory();
+  const api = factory(root);
   if (typeof module === "object" && module.exports) module.exports = api;
   if (root) {
     root.PocketLabChatStream = api;
@@ -11,7 +11,7 @@
     root.postChatStream = api.streamChat;
     root.sendChatStream = api.streamChat;
   }
-})(typeof globalThis !== "undefined" ? globalThis : this, function createChatStreamClientModule() {
+})(typeof globalThis !== "undefined" ? globalThis : this, function createChatStreamClientModule(root) {
   "use strict";
 
   class ChatStreamError extends Error {

@@ -407,6 +407,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\provider-timeout
 - Windows PowerShell 5.1 执行的含中文脚本应保存为“UTF-8 带 BOM”；无 BOM 时解析器可能按系统编码误读并报出与实际代码无关的语法错误。
 - PowerShell 严格模式下不能直接读取 `ConvertFrom-Json` 结果里的可选字段；统一通过 `PSObject.Properties` 安全读取，并用空配置回归测试确认返回 400 和检查建议。
 - 手工代码修改使用补丁工具；批量格式化或机械拆分后再运行语法检查。
+- 终端命令统一使用 PowerShell，不切换到 Bash；脚本测试统一通过 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File` 启动，并显式传入项目目录和端口。
+- `PATH` 中没有 Node 时，先定位本机 Node 22 安装目录，再用绝对路径调用 `node.exe` 和 `npm-cli.js`；不要据此判断项目本身启动失败。
 
 ### 设置页入口结构
 

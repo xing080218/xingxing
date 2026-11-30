@@ -8,6 +8,7 @@
     root.CharacterEmotionStreamParser = api.CharacterEmotionParser;
     root.createCharacterEmotionParser = api.createCharacterEmotionParser;
     root.createStreamingCharacterEmotionParser = api.createCharacterEmotionParser;
+    root.createStreamingParser = api.createCharacterEmotionParser;
     root.parseCharacterEmotion = api.parseCharacterEmotion;
     root.parseCharacterEmotionStream = api.parseCharacterEmotion;
   }
@@ -31,6 +32,16 @@
       .replace(/^\s*```(?:xml|XML)?\s*/i, "")
       .replace(/\s*```\s*$/i, "")
       .trim();
+  }
+
+  function isPotentialKnownTagFragment(value) {
+    const text = String(value || "").trimStart();
+    if (!text.startsWith("<")) return false;
+    const candidate = text.slice(1).trimStart().replace(/^\//, "");
+    const match = /^[a-z]*/i.exec(candidate);
+    const name = match ? match[0].toLowerCase() : "";
+    if (!name) return false;
+    return Array.from(TAGS).some((tag) => tag.startsWith(name));
   }
 
   function findTagEnd(text, start) {
@@ -218,7 +229,6 @@
           const close = this.buffer.indexOf("]]>");
           if (close === -1) {
             if (!final) return;
-            this._emit(this.buffer);
             this.buffer = "";
             return;
           }
@@ -241,6 +251,10 @@
         const tagEnd = findTagEnd(this.buffer, 1);
         if (tagEnd === -1) {
           if (final) {
+            if (isPotentialKnownTagFragment(this.buffer)) {
+              this.buffer = "";
+              return;
+            }
             const text = this.buffer;
             this.buffer = "";
             this._emit(text);
@@ -318,7 +332,12 @@
       this.values.emotion = decodeEntities(this.values.emotion).trim();
       this.values.speech = stripMarkdownFences(decodeEntities(this.values.speech));
       this.values.thought = stripMarkdownFences(decodeEntities(this.values.thought));
-      if (!this.hasTag && !this.values.speech && this.raw) {
+      if (
+        !this.hasTag &&
+        !this.values.speech &&
+        this.raw &&
+        !isPotentialKnownTagFragment(this.raw)
+      ) {
         this.values.speech = stripMarkdownFences(decodeEntities(this.raw));
       }
     }
@@ -349,6 +368,7 @@
     StreamingCharacterEmotionParser,
     createCharacterEmotionParser,
     createStreamingCharacterEmotionParser: createCharacterEmotionParser,
+    createStreamingParser: createCharacterEmotionParser,
     parseCharacterEmotion,
     parseCharacterEmotionStream: parseCharacterEmotion,
     decodeEntities,

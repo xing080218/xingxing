@@ -2125,7 +2125,7 @@ function renderChat() {
         </div>
         ${
           streamPreviewText
-            ? `<div class="assistant-bubble chat-stream-preview" data-chat-stream-preview>${escapeHtml(streamPreviewText)}</div>`
+            ? `<div class="message-bubble chat-stream-preview" data-chat-stream-preview>${escapeHtml(streamPreviewText)}</div>`
             : `<div class="typing-bubble" aria-label="正在回复">
                 <span></span><span></span><span></span>
               </div>`
@@ -3972,7 +3972,9 @@ async function requestSummaryReply(messages, config) {
       retractedMode: "",
     };
     state.messages.push(assistantMessage);
-    persistMessages();
+    await persistMessages();
+    resetChatStreamPreview();
+    await revealAssistantReply(assistantMessage, assistantReplyLines);
   } else {
     const failedMessage = requestMessages[requestMessages.length - 1];
     requestMessages.forEach((message) => {

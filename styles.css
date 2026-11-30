@@ -1807,22 +1807,28 @@ svg {
   height: 45px;
 }
 
-.chat-api-status {
-  display: flex;
+.chat-header-thought-trigger {
+  display: inline-flex;
   align-items: center;
-  gap: 5px;
   margin-top: 3px;
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: #8a8175;
   font-size: 8px;
-  font-weight: 700;
+  font-weight: 750;
+  line-height: 1.25;
+  cursor: pointer;
 }
 
-.chat-api-status.is-connected {
-  color: var(--jade);
+.chat-header-thought-trigger:hover:not(:disabled),
+.chat-header-thought-trigger[aria-expanded="true"] {
+  color: var(--jade-deep);
 }
 
-.chat-api-status.is-connected .status-dot {
-  background: #2b9b79;
+.chat-header-thought-trigger:disabled {
+  color: #8a8175;
+  cursor: default;
 }
 
 .chat-header-action-button {

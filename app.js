@@ -294,7 +294,6 @@ function cacheElements() {
     "chat-header-emotion-chip",
     "chat-header-thought-panel",
     "chat-character-name",
-    "chat-header-thought-trigger",
     "block-character-button",
     "edit-character-button",
     "chat-connection-warning",
@@ -463,14 +462,11 @@ function bindEvents() {
   elements["world-books-back"].addEventListener("click", () => showView("home"));
   elements["self-profile-back"].addEventListener("click", () => showView("home"));
   elements["chat-back"].addEventListener("click", () => showView("characters"));
-  [elements["chat-header-emotion-chip"], elements["chat-header-thought-trigger"]]
-    .filter(Boolean)
-    .forEach((trigger) => {
-      trigger.addEventListener("click", () => {
-        const messageId = trigger.dataset.emotionMessageId;
-        if (messageId) toggleCharacterThought(messageId);
-      });
-    });
+  elements["chat-header-emotion-chip"].addEventListener("click", () => {
+    const messageId =
+      elements["chat-header-emotion-chip"].dataset.emotionMessageId;
+    if (messageId) toggleCharacterThought(messageId);
+  });
   elements["chat-open-settings"].addEventListener("click", () =>
     showView("settings", { settingsPage: "api" }),
   );
@@ -1994,9 +1990,8 @@ function updateCharacterUI() {
 
 function updateChatHeaderEmotion() {
   const chip = elements["chat-header-emotion-chip"];
-  const trigger = elements["chat-header-thought-trigger"];
   const panel = elements["chat-header-thought-panel"];
-  if (!chip || !trigger || !panel) return;
+  if (!chip || !panel) return;
 
   const characterId = state.activeCharacterId;
   const latestReply = [...state.messages]
@@ -2018,17 +2013,12 @@ function updateChatHeaderEmotion() {
       ? latestReply.thought.trim()
       : "";
 
-  if (!latestReply || (!emotion && !thought)) {
+  if (!latestReply || !emotion) {
     chip.hidden = true;
     chip.disabled = false;
     chip.textContent = "";
     chip.setAttribute("aria-expanded", "false");
     chip.removeAttribute("data-emotion-message-id");
-    trigger.disabled = true;
-    trigger.textContent = "心声";
-    trigger.setAttribute("aria-expanded", "false");
-    trigger.removeAttribute("data-emotion-message-id");
-    trigger.title = "还没有角色心声";
     panel.hidden = true;
     panel.textContent = "";
     panel.removeAttribute("data-thought-message-id");
@@ -2040,28 +2030,16 @@ function updateChatHeaderEmotion() {
     panel.dataset.thoughtMessageId === latestReply.id;
   chip.hidden = false;
   chip.disabled = !thought;
-  chip.textContent = emotion || "心声";
+  chip.textContent = emotion;
   chip.dataset.emotionMessageId = latestReply.id;
   chip.setAttribute("aria-expanded", String(Boolean(thought) && wasOpen));
   chip.setAttribute(
     "aria-label",
     thought
-      ? `查看角色心声${emotion ? `，当前情绪：${emotion}` : ""}`
-      : `当前情绪：${emotion || "未知"}`,
+      ? `查看角色心声，当前情绪：${emotion}`
+      : `当前情绪：${emotion}`,
   );
   chip.title = thought ? "查看角色心声" : "本轮没有可展开的心声";
-  trigger.disabled = !thought;
-  trigger.textContent = "心声";
-  trigger.setAttribute(
-    "aria-expanded",
-    String(Boolean(thought) && wasOpen),
-  );
-  trigger.title = thought ? "查看角色心声" : "本轮没有可展开的心声";
-  if (thought) {
-    trigger.dataset.emotionMessageId = latestReply.id;
-  } else {
-    trigger.removeAttribute("data-emotion-message-id");
-  }
 
   panel.textContent = thought;
   if (thought) {

@@ -310,6 +310,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\provider-timeout
 - `characterState` 只从当前 roleId 的最近有效 assistant 消息派生，不另建重复状态表；撤回、失败、pending、空消息和其他角色消息都不参与派生。
 - 主聊、短信和朋友圈请求都必须携带当前 roleId；情绪与心声统一通过请求体的 `characterState` 由服务端注入，不能伪装成客户端 system 消息。
 - 短信和朋友圈只使用该 roleId 的纯文本上下文，不读取主聊 XML 标签，也不要求模型输出 XML。
+- 角色聊天页把最新 `emotion` 显示在角色名字下方，点击展开 `thought`；头像旁不重复显示心情，没有真实 emotion 时隐藏标签且不使用固定“心声”占位。
 
 ### 聊天轮次与重试
 

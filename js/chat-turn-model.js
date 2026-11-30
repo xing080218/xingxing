@@ -128,6 +128,7 @@
 
   function getCompletedHistory(messages, currentTurnId, options = {}) {
     const turns = normalizeMessageTurns(messages);
+    const includeChatMode = options.includeChatMode === true;
     const requestedTurnId =
       typeof currentTurnId === "string" ? currentTurnId.trim() : "";
     const currentIndex = requestedTurnId
@@ -161,6 +162,12 @@
         history.push({
           role: message.role,
           content: message.content,
+          ...(includeChatMode
+            ? {
+                chatMode:
+                  message.chatMode === "offline" ? "offline" : "online",
+              }
+            : {}),
         });
       });
     });

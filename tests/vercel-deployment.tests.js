@@ -31,6 +31,20 @@ assert.equal(
   "The memory summary endpoint must allow model requests up to 60 seconds.",
 );
 assert.ok(
+  fs.existsSync(path.join(root, "api/offline-heart.js")),
+  "The offline heart endpoint must be deployed.",
+);
+assert.equal(
+  config.functions["api/offline-heart.js"].maxDuration,
+  60,
+  "The offline heart endpoint must allow model requests up to 60 seconds.",
+);
+assert.equal(
+  config.functions["api/offline-heart.js"].includeFiles,
+  "prompts/**",
+  "The offline heart function must include the external system prompt.",
+);
+assert.ok(
   Array.isArray(config.redirects) &&
     config.redirects.some(
       (redirect) =>

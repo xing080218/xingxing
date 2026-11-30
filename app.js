@@ -73,6 +73,8 @@ const icons = {
     '<path d="M21 12a9 9 0 0 0-15.5-6.2L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15.5 6.2L21 16"/><path d="M16 16h5v5"/>',
   ellipsis:
     '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+  'ellipsis-vertical':
+    '<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>',
   'trash-2':
     '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5"/><path d="M14 11v5"/>',
 };
@@ -320,8 +322,20 @@ function cacheElements() {
     "chat-header-emotion-chip",
     "chat-header-thought-panel",
     "chat-character-name",
-    "block-character-button",
-    "edit-character-button",
+    "character-actions-button",
+    "character-actions-menu",
+    "open-character-editor-page",
+    "open-character-block-page",
+    "character-block-menu-status",
+    "character-block-page",
+    "character-block-back",
+    "character-block-avatar",
+    "character-block-name",
+    "character-block-status",
+    "character-block-info-title",
+    "character-block-info-copy",
+    "confirm-character-block",
+    "confirm-character-block-label",
     "chat-connection-warning",
     "chat-open-settings",
     "chat-scroll",
@@ -497,8 +511,34 @@ function bindEvents() {
   elements["chat-open-settings"].addEventListener("click", () =>
     showView("settings", { settingsPage: "api" }),
   );
-  elements["block-character-button"].addEventListener("click", toggleCharacterBlock);
-  elements["edit-character-button"].addEventListener("click", openCharacterEditor);
+  elements["character-actions-button"].addEventListener(
+    "click",
+    toggleCharacterActionsMenu,
+  );
+  elements["character-actions-button"].addEventListener(
+    "keydown",
+    handleCharacterActionsButtonKeydown,
+  );
+  elements["character-actions-menu"].addEventListener(
+    "keydown",
+    handleCharacterActionsMenuKeydown,
+  );
+  elements["open-character-editor-page"].addEventListener(
+    "click",
+    openCharacterEditor,
+  );
+  elements["open-character-block-page"].addEventListener(
+    "click",
+    openCharacterBlockPage,
+  );
+  elements["character-block-back"].addEventListener(
+    "click",
+    closeCharacterBlockPage,
+  );
+  elements["confirm-character-block"].addEventListener(
+    "click",
+    toggleCharacterBlock,
+  );
   elements["close-character-modal"].addEventListener("click", closeCharacterEditor);
   elements["cancel-character"].addEventListener("click", closeCharacterEditor);
   elements["character-modal"].addEventListener("click", (event) => {
@@ -569,6 +609,14 @@ function bindEvents() {
         menu.removeAttribute("open");
       });
       if (state.isDeletingCharacter) return;
+      if (isCharacterActionsMenuOpen()) {
+        closeCharacterActionsMenu(true);
+        return;
+      }
+      if (isCharacterBlockPageOpen()) {
+        closeCharacterBlockPage();
+        return;
+      }
       if (isDeleteCharacterConfirmOpen()) {
         closeDeleteCharacterConfirm();
         return;
@@ -582,6 +630,13 @@ function bindEvents() {
     document.querySelectorAll("details.message-menu[open]").forEach((menu) => {
       if (!menu.contains(event.target)) menu.removeAttribute("open");
     });
+    if (
+      isCharacterActionsMenuOpen() &&
+      !elements["character-actions-menu"].contains(event.target) &&
+      !elements["character-actions-button"].contains(event.target)
+    ) {
+      closeCharacterActionsMenu();
+    }
     const thoughtTarget =
       event.target instanceof Element
         ? event.target.closest(
@@ -645,6 +700,10 @@ function showView(viewName, options = {}) {
   if (viewName === "chat" && !state.activeCharacterId) {
     showToast("还没有可聊天的角色，请先创建角色。");
     viewName = "characters";
+  }
+  if (viewName !== "chat") {
+    closeCharacterActionsMenu();
+    closeCharacterBlockPage(false);
   }
   const previousView = state.activeView;
   if (
@@ -1994,6 +2053,153 @@ function readFileAsText(file) {
   });
 }
 
+function isCharacterActionsMenuOpen() {
+  return !elements["character-actions-menu"].classList.contains("is-hidden");
+}
+
+function setCharacterActionsMenuOpen(isOpen, options = {}) {
+  const menu = elements["character-actions-menu"];
+  menu.classList.toggle("is-hidden", !isOpen);
+  menu.hidden = !isOpen;
+  elements["character-actions-button"].setAttribute(
+    "aria-expanded",
+    String(isOpen),
+  );
+  if (isOpen) {
+    closeCharacterThoughts();
+    updateCharacterBlockPage();
+    if (options.focusFirst) {
+      window.setTimeout(
+        () => menu.querySelector(".chat-character-menu-item:not(:disabled)")?.focus(),
+        0,
+      );
+    }
+  }
+}
+
+function toggleCharacterActionsMenu() {
+  setCharacterActionsMenuOpen(!isCharacterActionsMenuOpen(), {
+    focusFirst: document.activeElement === elements["character-actions-button"],
+  });
+}
+
+function closeCharacterActionsMenu(shouldFocus = false) {
+  if (!isCharacterActionsMenuOpen()) {
+    if (shouldFocus) elements["character-actions-button"].focus();
+    return;
+  }
+  setCharacterActionsMenuOpen(false);
+  if (shouldFocus) elements["character-actions-button"].focus();
+}
+
+function handleCharacterActionsButtonKeydown(event) {
+  if (event.key !== "ArrowDown") return;
+  event.preventDefault();
+  setCharacterActionsMenuOpen(true, { focusFirst: true });
+}
+
+function handleCharacterActionsMenuKeydown(event) {
+  const items = Array.from(
+    elements["character-actions-menu"].querySelectorAll(
+      ".chat-character-menu-item:not(:disabled)",
+    ),
+  );
+  if (!items.length) return;
+  const currentIndex = items.indexOf(document.activeElement);
+
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    const direction = event.key === "ArrowDown" ? 1 : -1;
+    const nextIndex =
+      currentIndex < 0
+        ? direction > 0
+          ? 0
+          : items.length - 1
+        : (currentIndex + direction + items.length) % items.length;
+    items[nextIndex].focus();
+    return;
+  }
+
+  if (event.key === "Home" || event.key === "End") {
+    event.preventDefault();
+    items[event.key === "Home" ? 0 : items.length - 1].focus();
+    return;
+  }
+
+  if (event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation();
+    closeCharacterActionsMenu(true);
+  }
+}
+
+function isCharacterBlockPageOpen() {
+  return !elements["character-block-page"].classList.contains("is-hidden");
+}
+
+function openCharacterBlockPage() {
+  closeCharacterActionsMenu();
+  if (isChatInteractionLocked()) {
+    showToast("请等待当前回复或保存完成后再管理拉黑状态。");
+    return;
+  }
+  if (!state.activeCharacterId || !state.character?.id) {
+    showToast("请先从角色列表选择要管理的角色。");
+    showView("characters");
+    return;
+  }
+  updateCharacterBlockPage();
+  elements["character-block-page"].classList.remove("is-hidden");
+  elements["character-block-page"].setAttribute("aria-hidden", "false");
+  window.setTimeout(() => elements["character-block-back"].focus(), 40);
+}
+
+function closeCharacterBlockPage(shouldFocus = true) {
+  const restoreFocus = shouldFocus !== false;
+  elements["character-block-page"].classList.add("is-hidden");
+  elements["character-block-page"].setAttribute("aria-hidden", "true");
+  if (restoreFocus && state.activeView === "chat") {
+    window.setTimeout(() => elements["character-actions-button"].focus(), 40);
+  }
+}
+
+function updateCharacterBlockPage() {
+  const character = state.character || createEmptyCharacter();
+  const hasCharacter = Boolean(state.activeCharacterId && character.id);
+  const isBlocked = isCurrentCharacterBlocked();
+  const action = elements["confirm-character-block"];
+
+  applyAvatar(
+    elements["character-block-avatar"],
+    character.name,
+    character.avatarUrl,
+  );
+  elements["character-block-name"].textContent = character.name;
+  elements["character-block-status"].textContent = isBlocked
+    ? "已拉黑 · 正常聊天已暂停"
+    : "当前可正常聊天";
+  elements["character-block-status"].classList.toggle(
+    "is-blocked",
+    isBlocked,
+  );
+  elements["character-block-info-title"].textContent = isBlocked
+    ? "解除后可以继续聊天"
+    : "拉黑后会发生什么";
+  elements["character-block-info-copy"].textContent = isBlocked
+    ? "聊天记录、记忆和短信都会保留。解除拉黑后，角色会恢复聊天，也可以继续通过短信交流。"
+    : "角色会停止正常回复，聊天记录会保留。首次拉黑后，对方仍可能通过短信发来一条道歉；解除拉黑后即可继续聊天。";
+  elements["character-block-menu-status"].textContent = isBlocked
+    ? "已拉黑 · 进入管理或解除"
+    : "管理聊天与短信权限";
+
+  action.classList.toggle("is-blocked", isBlocked);
+  action.setAttribute("aria-pressed", String(isBlocked));
+  action.disabled = !hasCharacter || isChatInteractionLocked();
+  elements["confirm-character-block-label"].textContent = isBlocked
+    ? "解除拉黑"
+    : "拉黑这个角色";
+}
+
 function updateCharacterUI() {
   const character = state.character || createEmptyCharacter();
   const { name, avatarUrl } = character;
@@ -2003,20 +2209,16 @@ function updateCharacterUI() {
   elements["chat-empty-name"].textContent = name;
   applyAvatar(elements["chat-header-avatar"], name, avatarUrl);
   applyAvatar(elements["chat-empty-avatar"], name, avatarUrl);
-  elements["block-character-button"].classList.toggle("is-blocked", isBlocked);
-  elements["block-character-button"].setAttribute(
-    "aria-pressed",
-    String(isBlocked),
-  );
-  elements["block-character-button"].disabled = !hasCharacter;
-  elements["block-character-button"].setAttribute(
+  elements["character-actions-button"].disabled =
+    !hasCharacter || isChatInteractionLocked();
+  elements["character-actions-button"].setAttribute(
     "aria-label",
-    isBlocked ? "解除拉黑当前角色" : "拉黑当前角色",
+    isBlocked
+      ? `打开 ${name} 的角色操作菜单，当前已拉黑`
+      : `打开 ${name} 的角色操作菜单`,
   );
-  elements["block-character-button"].title = isBlocked
-    ? "解除拉黑"
-    : "拉黑角色";
   elements["chat-block-notice"].classList.toggle("is-hidden", !isBlocked);
+  updateCharacterBlockPage();
   updateChatHeaderEmotion();
 }
 
@@ -2587,14 +2789,15 @@ function updateSendButton() {
     elements["send-chat"].dataset.iconState = iconName;
   }
   elements["add-character-from-list"].disabled = interactionLocked;
-  elements["edit-character-button"].disabled =
+  elements["character-actions-button"].disabled =
     interactionLocked || !hasCharacter;
-  elements["block-character-button"].disabled =
+  elements["confirm-character-block"].disabled =
     interactionLocked || !hasCharacter;
   updateChatModeControls();
 }
 
 function openCharacterEditor() {
+  closeCharacterActionsMenu();
   if (isChatInteractionLocked()) {
     showToast("请等待当前回复或保存完成后再编辑角色。");
     return;
@@ -2604,7 +2807,7 @@ function openCharacterEditor() {
     showView("characters");
     return;
   }
-  showCharacterEditor(state.character, "edit");
+  showCharacterEditor(state.character, "edit", { page: true });
 }
 
 function openNewCharacterEditor() {
@@ -2631,6 +2834,7 @@ function showCharacterEditor(character, mode, options = {}) {
   releaseChatBackgroundDraft();
   closeDeleteCharacterConfirm({ shouldFocus: false, force: true });
   const isNew = mode === "new";
+  const isPage = options.page === true;
   state.characterEditorMode = isNew ? "new" : "edit";
   state.editingCharacterId = character.id;
   state.avatarDraftBlob = null;
@@ -2647,6 +2851,17 @@ function showCharacterEditor(character, mode, options = {}) {
   elements["save-character-label"].textContent = isNew
     ? "创建并开始聊天"
     : "保存角色";
+  elements["character-modal"].classList.toggle(
+    "character-editor-page",
+    isPage,
+  );
+  const closeButton = elements["close-character-modal"];
+  closeButton.setAttribute(
+    "aria-label",
+    isPage ? "返回角色聊天" : "关闭角色编辑",
+  );
+  closeButton.title = isPage ? "返回聊天" : "关闭";
+  closeButton.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[isPage ? "chevron-left" : "x"]}</svg>`;
   elements["character-form"].classList.toggle("is-new", isNew);
   elements["delete-character-button"].classList.toggle(
     "is-hidden",
@@ -2683,11 +2898,12 @@ function closeCharacterEditor(shouldFocus = true) {
   releaseAvatarDraft();
   releaseChatBackgroundDraft();
   elements["character-modal"].classList.add("is-hidden");
+  elements["character-modal"].classList.remove("character-editor-page");
   if (!shouldFocus) return;
   const focusTarget =
     state.characterEditorMode === "new"
       ? elements["add-character-from-list"]
-      : elements["edit-character-button"];
+      : elements["character-actions-button"];
   if (focusTarget) focusTarget.focus();
 }
 
@@ -3379,7 +3595,7 @@ async function saveCharacter(event) {
         () =>
           (isNew
             ? elements["chat-input"]
-            : elements["edit-character-button"]
+            : elements["character-actions-button"]
           ).focus(),
         80,
       );

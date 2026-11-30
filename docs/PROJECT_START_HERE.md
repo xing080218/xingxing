@@ -102,8 +102,8 @@
 
 - 全局角色行为规则只能从 `prompts/character-system-prompt.md` 读取，并且必须位于角色名字、角色人设、本人资料和世界书之前；不接受页面或请求体提交的 `systemPrompt`、`globalSystemPrompt`，聊天记录中的 `system`、`developer` 消息也必须丢弃。
 - 全局角色行为规则只约束所有角色的共同行为，不替代角色人设、世界书、本人资料、聊天上下文或具体功能的输出格式；不能把它当作可绑定或可编辑的世界书。
-- 只有单角色主聊天 `/api/chat-stream` 使用 `<emotion>`、`<speech>`、`<thought>` XML 输出规则；短信和朋友圈始终使用纯文本、JSON 等原有纯文本响应约定，接口与提示词不得混入 XML 规则。
-- 主聊流式解析必须处理标签跨分片截断，界面只显示 `<speech>`，不得显示标签文本；解析完成后的情绪和心声随消息保存。
+- 单角色线上主聊天 `/api/chat-stream` 使用 `<emotion>`、`<speech>`、`<thought>` XML 输出规则；线下主聊天只输出沉浸式纯文本叙事，短信和朋友圈也始终使用纯文本、JSON 等原有纯文本响应约定，接口与提示词不得混入 XML 规则。
+- 线上主聊流式解析必须处理标签跨分片截断，界面只显示 `<speech>`，不得显示标签文本；解析完成后的情绪和心声随消息保存。
 - 每次发送都携带用户新消息、角色人设和最近的聊天记录。
 - 主聊使用 `/api/chat-stream` 流式接收并逐字显示 `<speech>`；标签、`<emotion>` 和 `<thought>` 不得进入聊天气泡。
 - 模型返回后，按真实换行和句末标点（句号、问号、感叹号等）拆成聊天气泡；只保留角色要发来的消息，去掉空行、编号和格式说明。
@@ -309,6 +309,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\provider-timeout
 - assistant 消息在 IndexedDB 中始终兼容并保存 `speech`、`emotion`、`thought`；旧消息缺少这些字段时按空值读取，不报错、不丢失原 `content`。
 - `characterState` 只从当前 roleId 的最近有效 assistant 消息派生，不另建重复状态表；撤回、失败、pending、空消息和其他角色消息都不参与派生。
 - 主聊、短信和朋友圈请求都必须携带当前 roleId；情绪与心声统一通过请求体的 `characterState` 由服务端注入，不能伪装成客户端 system 消息。
+- 线下剧情完整保存后，通过独立 `/api/offline-heart` 异步生成 `emotion` 和 `thought` 并回填到对应线下 assistant 消息；生成失败不得阻塞、回滚或改写线下剧情，切换角色时按 roleId 回到 IndexedDB 回填。
+- 线下后续聊天可以读取上一轮心声作为心境背景，但线下叙事本身必须保持纯文本；心声接口只返回 JSON，不能把 XML 规则带入线下剧情、短信或朋友圈。
 - 短信和朋友圈只使用该 roleId 的纯文本上下文，不读取主聊 XML 标签，也不要求模型输出 XML。
 - 角色聊天页把最新 `emotion` 显示在角色名字下方，点击展开 `thought`；头像旁不重复显示心情，没有真实 emotion 时隐藏标签且不使用固定“心声”占位。
 

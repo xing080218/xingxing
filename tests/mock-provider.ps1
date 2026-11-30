@@ -5,6 +5,8 @@
   [switch]$ChatSequence,
   [switch]$PunctuationReply,
   [switch]$MemorySummary,
+  [switch]$OfflineHeart,
+  [switch]$MalformedOfflineHeart,
   [switch]$EmptyTextReply,
   [switch]$MalformedSummary,
   [int]$ResetFirstRequests = 0,
@@ -302,6 +304,10 @@ try {
 
       if ($EmptyTextReply) {
         Write-HttpResponse -Stream $stream -StatusCode 200 -Reason "OK" -Body (New-ReplyJson -Content "")
+      } elseif ($MalformedOfflineHeart) {
+        Write-HttpResponse -Stream $stream -StatusCode 200 -Reason "OK" -Body (New-ReplyJson -Content '{"emotion":"平静"}')
+      } elseif ($OfflineHeart) {
+        Write-HttpResponse -Stream $stream -StatusCode 200 -Reason "OK" -Body (New-ReplyJson -Content '{"emotion":"心动","thought":"她其实还想再多停留一会儿。"}')
       } elseif ($MalformedSummary) {
         Write-HttpResponse -Stream $stream -StatusCode 200 -Reason "OK" -Body (New-ReplyJson -Content '{"title":"只有标题"}')
       } elseif ($MemorySummary) {

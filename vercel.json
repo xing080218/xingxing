@@ -17,6 +17,10 @@
     },
     "api/memory.js": {
       "maxDuration": 60
+    },
+    "api/offline-heart.js": {
+      "maxDuration": 60,
+      "includeFiles": "prompts/**"
     }
   },
   "redirects": [

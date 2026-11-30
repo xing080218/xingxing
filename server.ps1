@@ -668,6 +668,81 @@ function Handle-ApiMemory {
   }
 }
 
+function Handle-ApiOfflineHeart {
+  param(
+    [System.Net.Sockets.NetworkStream]$Stream,
+    [string]$Body
+  )
+
+  if ($Body.Length -gt 524288) {
+    Send-Json -Stream $Stream -StatusCode 413 -Payload ([ordered]@{
+      ok = $false
+      error = New-ConnectionError -Title "心声材料过大" -Message "本次提交的内容超过本地服务限制。" -NextStep "减少最近聊天记录后再重试生成线下心声。" -Code "request_too_large"
+    })
+    return
+  }
+
+  try {
+    $request = $Body | ConvertFrom-Json -ErrorAction Stop
+  } catch {
+    Send-Json -Stream $Stream -StatusCode 400 -Payload ([ordered]@{
+      ok = $false
+      error = New-ConnectionError -Title "心声请求格式不正确" -Message "页面提交的数据不是有效 JSON。" -NextStep "刷新聊天页面后重新生成线下心声。" -Code "invalid_json"
+    })
+    return
+  }
+
+  $apiUrl = [string](Get-RequestPropertyValue -Request $request -Name "apiUrl")
+  $apiKey = [string](Get-RequestPropertyValue -Request $request -Name "apiKey")
+  $modelName = [string](Get-RequestPropertyValue -Request $request -Name "modelName")
+  if (
+    [string]::IsNullOrWhiteSpace($apiUrl) -or
+    [string]::IsNullOrWhiteSpace($apiKey) -or
+    [string]::IsNullOrWhiteSpace($modelName)
+  ) {
+    Send-Json -Stream $Stream -StatusCode 400 -Payload ([ordered]@{
+      ok = $false
+      error = New-ConnectionError -Title "API 配置不完整" -Message "接口地址、API Key 和模型名都必须存在。" -NextStep "回到设置页补齐三个字段，并通过连接测试。" -Code "incomplete_config"
+    })
+    return
+  }
+
+  $requestMessages = Get-RequestPropertyValue -Request $request -Name "messages"
+  $incomingMessages = @($requestMessages | Where-Object { $null -ne $_ })
+
+  try {
+    $result = Invoke-ProviderOfflineHeart `
+      -ApiUrl $apiUrl.Trim() `
+      -ApiKey $apiKey.Trim() `
+      -ModelName $modelName.Trim() `
+      -GlobalSystemPrompt $characterSystemPrompt `
+      -RoleId ([string](Get-RequestPropertyValue -Request $request -Name "roleId")) `
+      -CharacterName ([string](Get-RequestPropertyValue -Request $request -Name "characterName")) `
+      -Persona ([string](Get-RequestPropertyValue -Request $request -Name "persona")) `
+      -UserProfile (Get-RequestPropertyValue -Request $request -Name "userProfile") `
+      -WorldBook (Get-RequestPropertyValue -Request $request -Name "worldBook") `
+      -MemoryContext ([string](Get-RequestPropertyValue -Request $request -Name "memoryContext")) `
+      -Messages $incomingMessages `
+      -LatestHeartThought (Get-RequestPropertyValue -Request $request -Name "latestHeartThought") `
+      -Narrative ([string](Get-RequestPropertyValue -Request $request -Name "narrative"))
+    $responseStatus = Get-ProviderResultHttpStatus -Result $result
+    Send-Json -Stream $Stream -StatusCode $responseStatus -Payload $result
+    if ($result.ok) {
+      Write-ServerLog "API offline heart succeeded (provider status $($result.status), $($result.latencyMs) ms). Key and scene content were not logged."
+    } else {
+      $errorCode = if ($null -ne $result.error.PSObject.Properties["code"]) { $result.error.code } else { "none" }
+      Write-ServerLog "API offline heart failed (local HTTP $responseStatus, code $errorCode). Key and scene content were not logged."
+    }
+  } catch {
+    $safeMessage = Protect-ProviderMessage -Message $_.Exception.Message -ApiKey $apiKey
+    Send-Json -Stream $Stream -StatusCode 500 -Payload ([ordered]@{
+      ok = $false
+      error = New-ConnectionError -Title "本地心声服务发生错误" -Message $safeMessage -NextStep "刷新聊天页面后再试；如果仍然失败，重新启动本地服务。" -Code "offline_heart_service_error"
+    })
+    Write-ServerLog "Local API offline heart handler error. Key and scene content were not logged."
+  }
+}
+
 if (-not ("PocketLabTcpListener" -as [type])) {
   Add-Type -TypeDefinition @"
 using System;
@@ -748,6 +823,8 @@ try {
         Handle-ApiChat -Stream $stream -Body $request.Body
       } elseif ($request.Method -eq "POST" -and $targetPath -eq "/api/memory") {
         Handle-ApiMemory -Stream $stream -Body $request.Body
+      } elseif ($request.Method -eq "POST" -and $targetPath -eq "/api/offline-heart") {
+        Handle-ApiOfflineHeart -Stream $stream -Body $request.Body
       } elseif ($request.Method -eq "POST") {
         Send-Json -Stream $stream -StatusCode 404 -Payload ([ordered]@{ ok = $false; error = "Not found" })
       } elseif ($request.Method -eq "GET") {

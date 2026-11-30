@@ -1733,10 +1733,9 @@ function isLatestTurn(turnId) {
   return Boolean(turnId) && turnId === getLatestTurnId();
 }
 
-function persistMessages() {
-  const characterId = state.activeCharacterId;
+function persistMessageSnapshot(characterId, messages) {
   if (!characterId) return Promise.resolve(false);
-  const snapshot = state.messages.slice(-300).map((message) => ({
+  const snapshot = (Array.isArray(messages) ? messages : []).slice(-300).map((message) => ({
     ...message,
     characterId,
     ...(message.error ? { error: { ...message.error } } : {}),
@@ -1766,6 +1765,10 @@ function persistMessages() {
       return false;
     });
   return messageSaveChain;
+}
+
+function persistMessages() {
+  return persistMessageSnapshot(state.activeCharacterId, state.messages);
 }
 
 function syncCharacterEmotionContext(roleId, messages) {
@@ -2029,7 +2032,6 @@ function updateChatHeaderEmotion() {
       (message) =>
         message.role === "assistant" &&
         !message.retracted &&
-        !isOfflineChatMode(message.chatMode) &&
         (!characterId ||
           !message.characterId ||
           message.characterId === characterId),
@@ -3972,6 +3974,9 @@ async function requestSummaryReply(messages, config) {
   let assistantEmotion = "";
   let assistantThought = "";
   let assistantMessage = null;
+  let conversationSelfProfile = null;
+  let latestHeartThought = null;
+  let offlineHeartRequest = null;
   let failure = null;
   let streamReveal = null;
   let streamedNarrative = "";
@@ -4005,6 +4010,21 @@ async function requestSummaryReply(messages, config) {
       (await window.PocketLabChatMemory?.getContext?.(requestCharacterId)) || "";
   } catch {
     memoryContext = "";
+  }
+
+  if (
+    isOfflineChatMode(requestMode) &&
+    typeof window.PocketLabCharacterEmotionContext?.getLatest === "function"
+  ) {
+    try {
+      latestHeartThought =
+        await window.PocketLabCharacterEmotionContext.getLatest(
+          requestCharacterId,
+          state.messages,
+        );
+    } catch {
+      latestHeartThought = null;
+    }
   }
 
   const controller = new AbortController();
@@ -4041,7 +4061,7 @@ async function requestSummaryReply(messages, config) {
         : null;
       const activeSelfProfile =
         window.PocketLabSelfProfileApp?.getActiveProfile?.();
-      const conversationSelfProfile =
+      conversationSelfProfile =
         selectedSelfProfile || activeSelfProfile;
       if (
         conversationSelfProfile?.name &&
@@ -4082,13 +4102,11 @@ async function requestSummaryReply(messages, config) {
       };
 
       const enrichedRequestBody =
-        isOfflineChatMode(requestMode)
-          ? requestBody
-          : (await window.PocketLabCharacterEmotionContext?.enrichRequest?.(
-              requestBody,
-              requestCharacterId,
-              state.messages,
-            )) || requestBody;
+        (await window.PocketLabCharacterEmotionContext?.enrichRequest?.(
+          requestBody,
+          requestCharacterId,
+          state.messages,
+        )) || requestBody;
 
       await window.PocketLabChatStream.requestChatStream({
         body: enrichedRequestBody,
@@ -4203,7 +4221,43 @@ async function requestSummaryReply(messages, config) {
       retractedMode: "",
     };
     state.messages.push(assistantMessage);
-    await persistMessages();
+    const assistantPersisted = await persistMessages();
+    if (
+      assistantPersisted &&
+      isOfflineChatMode(requestMode) &&
+      assistantNarrative
+    ) {
+      offlineHeartRequest = {
+        config: { ...config },
+        roleId: requestCharacterId,
+        messageId: assistantMessage.id,
+        characterName: requestCharacter.name,
+        persona: requestCharacter.persona,
+        userProfile:
+          conversationSelfProfile?.name &&
+          conversationSelfProfile?.persona
+            ? {
+                name: conversationSelfProfile.name,
+                persona: conversationSelfProfile.persona,
+              }
+            : null,
+        worldBook: boundWorldBook
+          ? {
+              name: boundWorldBook.name,
+              content: boundWorldBook.content,
+            }
+          : null,
+        memoryContext,
+        messages: state.messages.map((message) => ({ ...message })),
+        latestHeartThought: latestHeartThought
+          ? {
+              emotion: latestHeartThought.emotion,
+              thought: latestHeartThought.thought,
+            }
+          : null,
+        narrative: assistantNarrative,
+      };
+    }
     resetChatStreamPreview();
     await revealAssistantReply(assistantMessage, assistantReplyLines);
   } else {
@@ -4229,6 +4283,73 @@ async function requestSummaryReply(messages, config) {
   persistMessages();
   renderChat();
   window.setTimeout(() => elements["chat-input"].focus(), 80);
+  if (offlineHeartRequest) {
+    void generateOfflineHeartThought(offlineHeartRequest);
+  }
+}
+
+async function generateOfflineHeartThought(request) {
+  const client = window.PocketLabOfflineHeartClient;
+  if (
+    !request ||
+    !client ||
+    typeof client.requestHeartThought !== "function" ||
+    typeof client.applyHeartThoughtToMessages !== "function"
+  ) {
+    console.warn("线下心声模块没有加载，线下剧情已正常保存。");
+    return;
+  }
+
+  const character = state.characters.find(
+    (item) => item.id === request.roleId,
+  );
+  if (!character || character.isBlocked === true) return;
+
+  let heart;
+  try {
+    heart = await client.requestHeartThought(request);
+  } catch (error) {
+    console.warn(
+      "线下心声生成失败，线下剧情已正常保存。",
+      error?.apiError?.title || "请求未完成",
+    );
+    return;
+  }
+
+  const isCurrentRole = () =>
+    state.activeCharacterId === request.roleId &&
+    state.character?.id === request.roleId;
+
+  try {
+    if (isCurrentRole()) {
+      await messageSaveChain;
+    }
+
+    const records = isCurrentRole()
+      ? state.messages
+      : await window.PocketLabStorage.getMessages(request.roleId);
+    const applied = client.applyHeartThoughtToMessages(
+      records,
+      heart,
+      {
+        roleId: request.roleId,
+        messageId: request.messageId,
+      },
+    );
+    if (!applied.changed) return;
+
+    if (isCurrentRole()) {
+      const saved = await persistMessages();
+      if (saved && isCurrentRole()) {
+        renderChat();
+      }
+      return;
+    }
+
+    await persistMessageSnapshot(request.roleId, records);
+  } catch (error) {
+    reportStorageError(error, "保存线下心声", "messages");
+  }
 }
 
 function normalizeChatError(rawError, fallbackStatus) {

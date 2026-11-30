@@ -201,6 +201,21 @@ async function run() {
     "Chat output rules must not require XML tags.",
   );
 
+  const maximumPersona = buildChatMessages({
+    characterName: "占位角色",
+    persona: "文".repeat(30000),
+    messages: [{ role: "user", content: "你好" }],
+  });
+  assert.equal(maximumPersona.ok, true);
+  const oversizedPersona = buildChatMessages({
+    characterName: "占位角色",
+    persona: "文".repeat(30001),
+    messages: [{ role: "user", content: "你好" }],
+  });
+  assert.equal(oversizedPersona.ok, false);
+  assert.equal(oversizedPersona.error.code, "persona_too_long");
+  assert.match(oversizedPersona.error.message, /30000/);
+
   const withInjectedSystemMessages = buildChatMessages({
     characterName: "占位角色",
     persona: "你是用于测试的占位角色。",

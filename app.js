@@ -291,6 +291,8 @@ function cacheElements() {
     "open-self-profile-app",
     "open-sms-app",
     "chat-header-avatar",
+    "chat-header-emotion-chip",
+    "chat-header-thought-panel",
     "chat-character-name",
     "chat-api-status",
     "block-character-button",
@@ -461,6 +463,10 @@ function bindEvents() {
   elements["world-books-back"].addEventListener("click", () => showView("home"));
   elements["self-profile-back"].addEventListener("click", () => showView("home"));
   elements["chat-back"].addEventListener("click", () => showView("characters"));
+  elements["chat-header-emotion-chip"].addEventListener("click", () => {
+    const messageId = elements["chat-header-emotion-chip"].dataset.emotionMessageId;
+    if (messageId) toggleCharacterThought(messageId);
+  });
   elements["chat-open-settings"].addEventListener("click", () =>
     showView("settings", { settingsPage: "api" }),
   );
@@ -1979,6 +1985,70 @@ function updateCharacterUI() {
     ? "解除拉黑"
     : "拉黑角色";
   elements["chat-block-notice"].classList.toggle("is-hidden", !isBlocked);
+  updateChatHeaderEmotion();
+}
+
+function updateChatHeaderEmotion() {
+  const chip = elements["chat-header-emotion-chip"];
+  const panel = elements["chat-header-thought-panel"];
+  if (!chip || !panel) return;
+
+  const characterId = state.activeCharacterId;
+  const latestReply = [...state.messages]
+    .reverse()
+    .find(
+      (message) =>
+        message.role === "assistant" &&
+        !message.retracted &&
+        (!characterId ||
+          !message.characterId ||
+          message.characterId === characterId),
+    );
+  const emotion =
+    latestReply && typeof latestReply.emotion === "string"
+      ? latestReply.emotion.trim()
+      : "";
+  const thought =
+    latestReply && typeof latestReply.thought === "string"
+      ? latestReply.thought.trim()
+      : "";
+
+  if (!latestReply || (!emotion && !thought)) {
+    chip.hidden = true;
+    chip.disabled = false;
+    chip.textContent = "";
+    chip.setAttribute("aria-expanded", "false");
+    chip.removeAttribute("data-emotion-message-id");
+    panel.hidden = true;
+    panel.textContent = "";
+    panel.removeAttribute("data-thought-message-id");
+    return;
+  }
+
+  const wasOpen =
+    !panel.hidden &&
+    panel.dataset.thoughtMessageId === latestReply.id;
+  chip.hidden = false;
+  chip.disabled = !thought;
+  chip.textContent = emotion || "心声";
+  chip.dataset.emotionMessageId = latestReply.id;
+  chip.setAttribute("aria-expanded", String(Boolean(thought) && wasOpen));
+  chip.setAttribute(
+    "aria-label",
+    thought
+      ? `查看角色心声${emotion ? `，当前情绪：${emotion}` : ""}`
+      : `当前情绪：${emotion || "未知"}`,
+  );
+  chip.title = thought ? "查看角色心声" : "本轮没有可展开的心声";
+
+  panel.textContent = thought;
+  if (thought) {
+    panel.dataset.thoughtMessageId = latestReply.id;
+    panel.hidden = !wasOpen;
+  } else {
+    panel.hidden = true;
+    panel.removeAttribute("data-thought-message-id");
+  }
 }
 
 function applyAvatar(element, name, avatar) {
@@ -2197,42 +2267,16 @@ function buildMessageHtml(message) {
           ${menuHtml}
         </div>
       `;
-  const emotionHtml =
-    typeof message.emotion === "string" && message.emotion.trim()
-      ? `
-        <button
-          class="emotion-chip"
-          type="button"
-          data-emotion-message-id="${escapeHtml(message.id)}"
-          aria-expanded="false"
-          title="查看角色心声"
-        >${escapeHtml(message.emotion)}</button>
-      `
-      : "";
-  const thoughtHtml =
-    typeof message.thought === "string" && message.thought.trim()
-      ? `
-        <div
-          class="assistant-thought-panel"
-          data-thought-message-id="${escapeHtml(message.id)}"
-          role="note"
-          hidden
-        >${escapeHtml(message.thought)}</div>
-      `
-      : "";
-
   return `
     <div class="message-row message-row-assistant" data-message-id="${escapeHtml(message.id)}" data-turn-id="${escapeHtml(turnId)}">
       <div class="message-avatar-wrap">
         <div class="message-avatar" data-assistant-avatar></div>
-        ${emotionHtml}
       </div>
       <div class="message-body">
         <div class="assistant-bubbles">${bubbles}</div>
         ${metaHtml}
       </div>
     </div>
-    ${thoughtHtml}
   `;
 }
 

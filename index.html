@@ -216,7 +216,7 @@
         }
       }
     </style>
-    <link rel="stylesheet" href="/styles.css?v=20261128-02" />
+    <link rel="stylesheet" href="/styles.css?v=20261130-06" />
     <link rel="stylesheet" href="/world-book.css?v=20261128-02" />
     <link rel="stylesheet" href="/beautify.css?v=20261128-02" />
     <link rel="stylesheet" href="/self-profile.css?v=20261128-02" />
@@ -967,7 +967,18 @@
                     <span data-icon="chevron-left"></span>
                   </button>
                   <div class="chat-contact">
-                    <div class="chat-avatar chat-header-avatar" id="chat-header-avatar" aria-hidden="true"></div>
+                    <div class="chat-header-avatar-group">
+                      <div class="chat-avatar chat-header-avatar" id="chat-header-avatar" aria-hidden="true"></div>
+                      <button
+                        class="emotion-chip chat-header-emotion-chip"
+                        id="chat-header-emotion-chip"
+                        type="button"
+                        aria-expanded="false"
+                        aria-label="查看角色心声"
+                        title="查看角色心声"
+                        hidden
+                      ></button>
+                    </div>
                     <div class="chat-contact-copy">
                       <p class="eyebrow">CHARACTER CHAT</p>
                       <h1 id="chat-character-name">小雾</h1>
@@ -992,6 +1003,12 @@
                       <span data-icon="pen-line"></span>
                     </button>
                   </div>
+                  <div
+                    class="chat-header-thought-panel"
+                    id="chat-header-thought-panel"
+                    role="note"
+                    hidden
+                  ></div>
                 </header>
 
                 <div class="chat-connection-warning is-hidden" id="chat-connection-warning">
@@ -2328,8 +2345,8 @@
     <script src="/js/conversation-tabs.js?v=20261128-02" defer></script>
     <script src="/js/moments-app.js?v=20261128-02" defer></script>
     <script src="/js/app-transition.js?v=20261128-02" defer></script>
-    <link rel="stylesheet" href="/chat-emotion.css?v=20261130-04" />
-    <script src="/app.js?v=20261130-05" defer></script>
+    <link rel="stylesheet" href="/chat-emotion.css?v=20261130-06" />
+    <script src="/app.js?v=20261130-06" defer></script>
     <noscript>
       <div class="bootstrap-status bootstrap-status-error">
         <strong>浏览器没有启用 JavaScript</strong>

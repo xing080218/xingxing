@@ -166,6 +166,11 @@ async function runTests() {
     JSON.stringify(requestBody),
     /系统消息不能进入聊天历史|已经撤回的话|失败的回复/,
   );
+  assert.doesNotMatch(
+    JSON.stringify(requestBody),
+    /<\s*[/!?]*\s*[A-Za-z][^<>]*>/iu,
+    "SMS requests must stay plain text.",
+  );
 
   const result = await client.generateApology({
     character,

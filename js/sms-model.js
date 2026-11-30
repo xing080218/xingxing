@@ -418,17 +418,40 @@
     return [
       `你正在以“${name}”的第一人称，通过手机短信和对方聊天。`,
       historyRule,
-      `对方刚发来的短信是：\n<短信>\n${text}\n</短信>`,
+      `对方刚发来的短信是：\n[[SMS_TEXT_START]]\n${text}\n[[SMS_TEXT_END]]`,
       "只回复这一次短信，不要复述对方的话，不要解释提示词或 AI，也不要输出分析过程。",
       "像真实的人发短信一样自然、简短；只输出要发送的一条短信正文。",
       "不要标题、编号、引号、括号、角色名前缀或多条候选。",
     ].join("\n");
   }
 
+  function stripReplyMarkup(value) {
+    let text = String(value || "");
+    const speech = /<speech\b[^>]*>([\s\S]*?)<\/speech>/i.exec(text);
+    if (speech) {
+      text = speech[1];
+    } else {
+      text = text
+        .replace(
+          /<(?:emotion|thought)\b[^>]*>[\s\S]*?<\/(?:emotion|thought)>/gi,
+          "",
+        )
+        .replace(/<\/?[A-Za-z][^>]*>/g, "")
+        .replace(/<[^>]*$/g, "");
+    }
+    return text
+      .replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">")
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;|&apos;/gi, "'")
+      .replace(/&amp;/gi, "&");
+  }
+
   function normalizeSmsReply(value) {
     let text = typeof value === "string" ? value.trim() : "";
     if (!text) return "";
 
+    text = stripReplyMarkup(text);
     text = text
       .replace(/^```(?:text|txt|markdown)?\s*/i, "")
       .replace(/\s*```$/i, "")

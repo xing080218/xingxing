@@ -1,0 +1,85 @@
+.message-avatar-wrap {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.emotion-chip {
+  max-width: 72px;
+  min-height: 20px;
+  padding: 2px 8px;
+  overflow: hidden;
+  border: 1px solid rgba(91, 161, 186, 0.28);
+  border-radius: 999px;
+  background: rgba(224, 247, 255, 0.9);
+  box-shadow: 0 4px 12px rgba(57, 126, 151, 0.12);
+  color: #397286;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.emotion-chip[aria-expanded="true"] {
+  border-color: rgba(91, 161, 186, 0.52);
+  background: rgba(205, 240, 252, 0.98);
+}
+
+.assistant-thought-panel {
+  width: min(78%, 340px);
+  margin: -3px 0 9px 47px;
+  padding: 10px 12px;
+  border: 1px solid rgba(118, 177, 197, 0.28);
+  border-radius: 13px;
+  background: rgba(245, 252, 255, 0.94);
+  box-shadow: 0 8px 22px rgba(45, 111, 134, 0.13);
+  color: #426371;
+  font-size: 12px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.assistant-thought-panel[hidden] {
+  display: none;
+}
+
+.chat-stream-preview {
+  max-width: min(76%, 420px);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chat-stream-preview::after {
+  content: "";
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 3px;
+  background: currentColor;
+  vertical-align: -0.12em;
+  animation: stream-caret-blink 0.86s steps(1) infinite;
+}
+
+@keyframes stream-caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 560px) {
+  .assistant-thought-panel {
+    width: min(82%, 300px);
+    margin-left: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-stream-preview::after {
+    animation: none;
+  }
+}

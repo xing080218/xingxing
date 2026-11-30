@@ -122,6 +122,11 @@ async function runTests() {
     JSON.stringify(body),
     /系统提示不能进入历史|已经撤回|生成失败|等待中的消息/,
   );
+  assert.doesNotMatch(
+    JSON.stringify(body),
+    /<\s*[/!?]*\s*[A-Za-z][^<>]*>/iu,
+    "Moments requests must stay plain text.",
+  );
 
   const photoOnlyMoment = {
     id: "moment-photo-placeholder",

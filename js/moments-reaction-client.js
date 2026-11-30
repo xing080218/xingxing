@@ -108,6 +108,7 @@
       apiUrl: normalizedConfig.apiUrl,
       apiKey: normalizedConfig.apiKey,
       modelName: normalizedConfig.modelName,
+      roleId: String(character.id).trim(),
       characterName: String(character.name).trim(),
       persona: String(character.persona).trim(),
       messages: requestMessages,
@@ -127,9 +128,25 @@
     return body;
   }
 
+  function toPlainComment(value) {
+    let text = String(value || "");
+    const speech = /<speech\b[^>]*>([\s\S]*?)<\/speech>/i.exec(text);
+    if (speech) text = speech[1];
+    return text
+      .replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">")
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;|&apos;/gi, "'")
+      .replace(/&amp;/gi, "&")
+      .replace(/<(?:emotion|thought)\b[^>]*>[\s\S]*?<\/(?:emotion|thought)>/gi, "")
+      .replace(/<\/?[A-Za-z][^>]*>/g, "")
+      .replace(/<[^>]*$/g, "")
+      .trim();
+  }
+
   function normalizeComment(value) {
     if (typeof value !== "string") return "";
-    let comment = value
+    let comment = toPlainComment(value)
       .replace(/\r\n?/gu, "\n")
       .trim()
       .replace(/^(?:评论|回复)\s*[:：]\s*/u, "")
@@ -276,6 +293,12 @@
 
   async function generateReaction(options = {}) {
     const requestBody = buildRequestBody(options);
+    const enrichedRequestBody =
+      (await root.PocketLabCharacterEmotionContext?.enrichRequest?.(
+        requestBody,
+        options.character?.id,
+        options.messages,
+      )) || requestBody;
     const timeoutMs = Math.max(
       5000,
       Number(options.timeoutMs) || DEFAULT_TIMEOUT_MS,
@@ -287,7 +310,7 @@
       const response = await root.fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(requestBody),
+        body: JSON.stringify(enrichedRequestBody),
         signal: controller.signal,
         credentials: "same-origin",
       });

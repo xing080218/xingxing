@@ -14,6 +14,11 @@ assert.match(
 assert.match(singlePrompt, /每条消息单独一行/);
 assert.match(singlePrompt, /句号、问号、感叹号等句末标点后换行/);
 assert.match(singlePrompt, /不要输出动作、神态、旁白、心理描写/);
+assert.doesNotMatch(
+  singlePrompt,
+  /<\s*[/!?]*\s*[A-Za-z][^<>]*>/iu,
+  "Chat prompts must stay plain text.",
+);
 assert.doesNotMatch(singlePrompt, /第\s*1\s*条\s*[：:]/u);
 assert.doesNotMatch(singlePrompt, /逐条回答/u);
 

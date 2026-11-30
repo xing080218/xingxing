@@ -4,6 +4,7 @@ const fs = require("fs");
 const http = require("http");
 const os = require("os");
 const path = require("path");
+const { handleChatStream } = require("./lib/chat-stream-handler");
 
 const ROOT = __dirname;
 const PROMPT_DIR = path.resolve(ROOT, "prompts");
@@ -15,7 +16,7 @@ const DEFAULT_PORT = 4176;
 const DEFAULT_API_PORT = 4177;
 const MAX_BODY_BYTES = 512 * 1024;
 const API_PROXY_TIMEOUT_MS = 130000;
-const BUILD = "20261128-02";
+const BUILD = "20261130-05";
 
 function parseArgs(argv) {
   const result = {
@@ -406,6 +407,29 @@ function handleRequest(request, response) {
       "Content-Length": 0,
     });
     response.end();
+    return;
+  }
+
+  if (method === "POST" && pathname === "/api/chat-stream") {
+    log(`Streaming chat request: ${pathname} from ${remote}`);
+    handleChatStream(request, response).catch((error) => {
+      log(
+        `Streaming chat entry failed: ${pathname}, code ${error && error.code ? error.code : "unknown"}. Key and messages were not logged.`,
+      );
+      if (!response.headersSent) {
+        sendJson(response, 500, {
+          ok: false,
+          error: {
+            title: "流式聊天入口失败",
+            message: error && error.message ? error.message : "本地流式接口没有完成请求。",
+            nextStep: "重新启动本地服务后再试。",
+            code: "LOCAL_CHAT_STREAM_FAILED",
+          },
+        });
+      } else {
+        response.destroy();
+      }
+    });
     return;
   }
 

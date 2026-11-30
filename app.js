@@ -126,6 +126,10 @@ const state = {
     visibleCount: 0,
     entranceIndex: -1,
   },
+  streamPreview: {
+    turnId: "",
+    text: "",
+  },
   isSavingCharacter: false,
   isChangingLockPassword: false,
   avatarDraftBlob: null,
@@ -287,8 +291,9 @@ function cacheElements() {
     "open-self-profile-app",
     "open-sms-app",
     "chat-header-avatar",
+    "chat-header-emotion-chip",
+    "chat-header-thought-panel",
     "chat-character-name",
-    "chat-api-status",
     "block-character-button",
     "edit-character-button",
     "chat-connection-warning",
@@ -457,6 +462,11 @@ function bindEvents() {
   elements["world-books-back"].addEventListener("click", () => showView("home"));
   elements["self-profile-back"].addEventListener("click", () => showView("home"));
   elements["chat-back"].addEventListener("click", () => showView("characters"));
+  elements["chat-header-emotion-chip"].addEventListener("click", () => {
+    const messageId =
+      elements["chat-header-emotion-chip"].dataset.emotionMessageId;
+    if (messageId) toggleCharacterThought(messageId);
+  });
   elements["chat-open-settings"].addEventListener("click", () =>
     showView("settings", { settingsPage: "api" }),
   );
@@ -544,6 +554,13 @@ function bindEvents() {
     document.querySelectorAll("details.message-menu[open]").forEach((menu) => {
       if (!menu.contains(event.target)) menu.removeAttribute("open");
     });
+    const thoughtTarget =
+      event.target instanceof Element
+        ? event.target.closest(
+            "[data-emotion-message-id], [data-thought-message-id]",
+          )
+        : null;
+    if (!thoughtTarget) closeCharacterThoughts();
   });
 
   elements["toggle-key"].addEventListener("click", toggleKeyVisibility);
@@ -1542,7 +1559,15 @@ function normalizeStoredMessage(value, options = {}) {
   if (value.role !== "user" && value.role !== "assistant") {
     return invalid("的角色无效。");
   }
-  if (typeof value.content !== "string" || !value.content.trim()) {
+  const storedContent =
+    typeof value.content === "string" ? value.content.trim() : "";
+  const storedSpeech =
+    value.role === "assistant" && typeof value.speech === "string"
+      ? value.speech.trim()
+      : "";
+  const resolvedContent =
+    storedContent || (value.role === "assistant" ? storedSpeech : "");
+  if (!resolvedContent) {
     return invalid("的内容为空或格式不正确。");
   }
 
@@ -1582,7 +1607,7 @@ function normalizeStoredMessage(value, options = {}) {
       options.characterId || state.activeCharacterId,
     ),
     role: value.role,
-    content: value.content,
+    content: resolvedContent,
     createdAt: Number.isFinite(Number(value.createdAt)) ? Number(value.createdAt) : Date.now(),
     failed: value.role === "user" && value.failed === true,
     pendingReply,
@@ -1606,6 +1631,17 @@ function normalizeStoredMessage(value, options = {}) {
 
   if (hasConsecutiveSnapshot) {
     message.maxConsecutiveMessages = storedMaxConsecutiveMessages;
+  }
+  if (value.role === "assistant") {
+    message.speech = storedSpeech || resolvedContent;
+    message.emotion =
+      typeof value.emotion === "string"
+        ? value.emotion.trim().slice(0, 24)
+        : "";
+    message.thought =
+      typeof value.thought === "string"
+        ? value.thought.trim().slice(0, 12000)
+        : "";
   }
   if (value.role === "assistant" && storedReplyLines.length) {
     message.replyLines = hasConsecutiveSnapshot
@@ -1682,6 +1718,7 @@ function persistMessages() {
   messageSaveChain = operation
     .then(() => {
       syncChatMemoryAfterSave(characterId, snapshot);
+      syncCharacterEmotionContext(characterId, snapshot);
       if (
         state.localDataStatusKind === "error" &&
         state.localDataErrorSource === "messages"
@@ -1700,6 +1737,16 @@ function persistMessages() {
       return false;
     });
   return messageSaveChain;
+}
+
+function syncCharacterEmotionContext(roleId, messages) {
+  const service = window.PocketLabCharacterEmotionContext;
+  if (!service || typeof service.sync !== "function") return;
+  try {
+    service.sync(roleId, messages);
+  } catch {
+    // Emotion context is best-effort and must never affect chat persistence.
+  }
 }
 
 function syncChatMemoryAfterSave(roleId, messages) {
@@ -1938,6 +1985,70 @@ function updateCharacterUI() {
     ? "解除拉黑"
     : "拉黑角色";
   elements["chat-block-notice"].classList.toggle("is-hidden", !isBlocked);
+  updateChatHeaderEmotion();
+}
+
+function updateChatHeaderEmotion() {
+  const chip = elements["chat-header-emotion-chip"];
+  const panel = elements["chat-header-thought-panel"];
+  if (!chip || !panel) return;
+
+  const characterId = state.activeCharacterId;
+  const latestReply = [...state.messages]
+    .reverse()
+    .find(
+      (message) =>
+        message.role === "assistant" &&
+        !message.retracted &&
+        (!characterId ||
+          !message.characterId ||
+          message.characterId === characterId),
+    );
+  const emotion =
+    latestReply && typeof latestReply.emotion === "string"
+      ? latestReply.emotion.trim()
+      : "";
+  const thought =
+    latestReply && typeof latestReply.thought === "string"
+      ? latestReply.thought.trim()
+      : "";
+
+  if (!latestReply || !emotion) {
+    chip.hidden = true;
+    chip.disabled = false;
+    chip.textContent = "";
+    chip.setAttribute("aria-expanded", "false");
+    chip.removeAttribute("data-emotion-message-id");
+    panel.hidden = true;
+    panel.textContent = "";
+    panel.removeAttribute("data-thought-message-id");
+    return;
+  }
+
+  const wasOpen =
+    !panel.hidden &&
+    panel.dataset.thoughtMessageId === latestReply.id;
+  chip.hidden = false;
+  chip.disabled = !thought;
+  chip.textContent = emotion;
+  chip.dataset.emotionMessageId = latestReply.id;
+  chip.setAttribute("aria-expanded", String(Boolean(thought) && wasOpen));
+  chip.setAttribute(
+    "aria-label",
+    thought
+      ? `查看角色心声，当前情绪：${emotion}`
+      : `当前情绪：${emotion}`,
+  );
+  chip.title = thought ? "查看角色心声" : "本轮没有可展开的心声";
+
+  panel.textContent = thought;
+  if (thought) {
+    panel.dataset.thoughtMessageId = latestReply.id;
+    panel.hidden = !wasOpen;
+  } else {
+    panel.hidden = true;
+    panel.removeAttribute("data-thought-message-id");
+  }
 }
 
 function applyAvatar(element, name, avatar) {
@@ -2059,12 +2170,6 @@ function updateBatchControls() {
 }
 
 function updateChatConnectionUI() {
-  if (!elements["chat-api-status"]) return;
-
-  elements["chat-api-status"].classList.toggle("is-connected", state.connected);
-  elements["chat-api-status"].innerHTML = state.connected
-    ? '<span class="status-dot"></span>API 已连接'
-    : '<span class="status-dot"></span>API 未连接';
   elements["chat-connection-warning"].classList.toggle("is-hidden", state.connected);
   updateBatchControls();
   updateSendButton();
@@ -2075,13 +2180,20 @@ function renderChat() {
   applyCharacterChatBackground();
 
   const messageHtml = buildMessageListHtml();
+  const streamPreviewText = state.streamPreview.text;
   const typingHtml = state.isReplying
     ? `
       <div class="chat-typing-row">
-        <div class="message-avatar" data-assistant-avatar></div>
-        <div class="typing-bubble" aria-label="正在回复">
-          <span></span><span></span><span></span>
+        <div class="message-avatar-wrap">
+          <div class="message-avatar" data-assistant-avatar></div>
         </div>
+        ${
+          streamPreviewText
+            ? `<div class="message-bubble chat-stream-preview" data-chat-stream-preview>${escapeHtml(streamPreviewText)}</div>`
+            : `<div class="typing-bubble" aria-label="正在回复">
+                <span></span><span></span><span></span>
+              </div>`
+        }
       </div>
     `
     : "";
@@ -2149,10 +2261,11 @@ function buildMessageHtml(message) {
           ${menuHtml}
         </div>
       `;
-
   return `
     <div class="message-row message-row-assistant" data-message-id="${escapeHtml(message.id)}" data-turn-id="${escapeHtml(turnId)}">
-      <div class="message-avatar" data-assistant-avatar></div>
+      <div class="message-avatar-wrap">
+        <div class="message-avatar" data-assistant-avatar></div>
+      </div>
       <div class="message-body">
         <div class="assistant-bubbles">${bubbles}</div>
         ${metaHtml}
@@ -3477,12 +3590,69 @@ function handleReplyPendingBatch() {
   if (config) requestSummaryReply(pendingMessages, config);
 }
 
+function closeCharacterThoughts(exceptMessageId = "") {
+  document
+    .querySelectorAll("[data-thought-message-id]")
+    .forEach((panel) => {
+      if (panel.dataset.thoughtMessageId === exceptMessageId) return;
+      panel.hidden = true;
+      document
+        .querySelectorAll(
+          `[data-emotion-message-id="${CSS.escape(panel.dataset.thoughtMessageId)}"]`,
+        )
+        .forEach((chip) => chip.setAttribute("aria-expanded", "false"));
+    });
+}
+
+function toggleCharacterThought(messageId) {
+  const panel = document.querySelector(
+    `[data-thought-message-id="${CSS.escape(messageId)}"]`,
+  );
+  const chips = document.querySelectorAll(
+    `[data-emotion-message-id="${CSS.escape(messageId)}"]`,
+  );
+  if (!panel || !chips.length) return;
+  const shouldOpen = panel.hidden;
+  closeCharacterThoughts(shouldOpen ? messageId : "");
+  panel.hidden = !shouldOpen;
+  chips.forEach((chip) =>
+    chip.setAttribute("aria-expanded", shouldOpen ? "true" : "false"),
+  );
+}
+
+function updateChatStreamPreview(text) {
+  const value = String(text || "");
+  state.streamPreview.text = value;
+  const preview = elements["chat-message-list"].querySelector(
+    "[data-chat-stream-preview]",
+  );
+  if (preview) {
+    preview.textContent = value;
+    scrollChatToBottom();
+    return;
+  }
+  renderChat();
+}
+
+function resetChatStreamPreview() {
+  state.streamPreview = {
+    turnId: "",
+    text: "",
+  };
+}
+
 function handleChatMessageAction(event) {
   if (state.isSwitchingCharacter) return;
   const eventTarget = event.target;
   const target =
     eventTarget instanceof Element ? eventTarget : eventTarget && eventTarget.parentElement;
   if (!target) return;
+
+  const emotionButton = target.closest("[data-emotion-message-id]");
+  if (emotionButton) {
+    toggleCharacterThought(emotionButton.dataset.emotionMessageId);
+    return;
+  }
 
   const retryButton = target.closest("[data-retry-message-id]");
   if (retryButton) {
@@ -3643,8 +3813,11 @@ async function requestSummaryReply(messages, config) {
 
   let boundWorldBook = null;
   let assistantReplyLines = [];
+  let assistantEmotion = "";
+  let assistantThought = "";
   let assistantMessage = null;
   let failure = null;
+  let streamReveal = null;
 
   if (requestCharacter.worldBookId) {
     try {
@@ -3686,6 +3859,7 @@ async function requestSummaryReply(messages, config) {
         apiUrl: config.apiUrl,
         apiKey: config.apiKey,
         modelName: config.modelName,
+        roleId: requestCharacterId,
         characterName: requestCharacter.name,
         persona: requestCharacter.persona,
         messages: buildProviderMessages(requestMessages),
@@ -3721,42 +3895,76 @@ async function requestSummaryReply(messages, config) {
         };
       }
 
-      const response = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(requestBody),
-        signal: controller.signal,
-      });
-
-      const payload = await response.json().catch(() => null);
-      if (!payload) {
-        throw new Error("后端聊天服务返回了无法识别的结果。");
+      if (
+        !window.PocketLabChatStream ||
+        typeof window.PocketLabChatStream.requestChatStream !== "function" ||
+        !window.PocketLabCharacterEmotion ||
+        typeof window.PocketLabCharacterEmotion.createStreamingParser !==
+          "function" ||
+        !window.PocketLabChatStreamReveal
+      ) {
+        throw new Error("流式聊天前端模块没有正确加载，请刷新页面后重试。");
       }
 
-      if (!response.ok || !payload.ok) {
-        failure = normalizeChatError(payload.error, response.status);
+      const parser =
+        window.PocketLabCharacterEmotion.createStreamingParser();
+      streamReveal = window.PocketLabChatStreamReveal.create({
+        delay: 12,
+        onRender(text) {
+          updateChatStreamPreview(text);
+        },
+      });
+      state.streamPreview = {
+        turnId: requestMessages[0].turnId,
+        text: "",
+      };
+
+      const enrichedRequestBody =
+        (await window.PocketLabCharacterEmotionContext?.enrichRequest?.(
+          requestBody,
+          requestCharacterId,
+          state.messages,
+        )) || requestBody;
+
+      await window.PocketLabChatStream.requestChatStream({
+        body: enrichedRequestBody,
+        signal: controller.signal,
+        onDelta(delta) {
+          const parsedDelta = parser.feed(delta);
+          if (parsedDelta.speechDelta) {
+            streamReveal.push(parsedDelta.speechDelta);
+          }
+        },
+      });
+
+      const parsedReply = parser.finish();
+      await streamReveal.finish();
+      const reply = String(parsedReply.speech || "").trim();
+      const normalizedReply =
+        window.PocketLabChatSummary.normalizeReply(reply);
+      const replyLines = characterProfile.limitReplyLines(
+        splitReplyLines(normalizedReply),
+        requestCharacter.maxConsecutiveMessages,
+      );
+      if (!replyLines.length) {
+        failure = {
+          title: "模型没有返回可显示的话",
+          message:
+            "流式请求已经完成，但 <speech> 标签里没有可显示的文字。",
+          nextStep:
+            "点击“重新总结并回复”；如果连续出现，请确认模型支持流式输出并能按 XML 格式返回。",
+          status: 0,
+        };
       } else {
-        const reply = String(payload.reply || "").trim();
-        const normalizedReply =
-          window.PocketLabChatSummary.normalizeReply(reply);
-        const replyLines = characterProfile.limitReplyLines(
-          splitReplyLines(normalizedReply),
-          requestCharacter.maxConsecutiveMessages,
-        );
-        if (!replyLines.length) {
-          failure = {
-            title: "模型没有返回文字",
-            message: "服务商完成了请求，但回复内容为空。",
-            nextStep:
-              "点击“重试总结”再试；如果连续出现，换用普通对话模型。",
-            status: Number(payload.status) || 0,
-          };
-        } else {
-          assistantReplyLines = replyLines;
-        }
+        assistantReplyLines = replyLines;
+        assistantEmotion = parsedReply.emotion;
+        assistantThought = parsedReply.thought;
       }
     }
   } catch (error) {
+    if (streamReveal && typeof streamReveal.cancel === "function") {
+      streamReveal.cancel();
+    }
     if (error.name === "AbortError") {
       failure = {
         title: "回复超时",
@@ -3768,10 +3976,12 @@ async function requestSummaryReply(messages, config) {
       };
     } else {
       failure = {
-        title: "无法连接后端聊天服务",
+        title: error.title || "无法连接后端聊天服务",
         message: error.message || "后端服务没有响应。",
-        nextStep: `刷新 ${window.location.origin} 后重试；如果页面本身仍能打开，先检查后端部署状态，不要反复重新填写 API Key。`,
-        status: 0,
+        nextStep:
+          error.nextStep ||
+          `刷新 ${window.location.origin} 后重试；如果页面本身仍能打开，先检查后端部署状态，不要反复重新填写 API Key。`,
+        status: Number(error.status) || 0,
       };
     }
   } finally {
@@ -3789,6 +3999,9 @@ async function requestSummaryReply(messages, config) {
       characterId: requestCharacterId,
       role: "assistant",
       content: assistantReplyLines.join("\n"),
+      speech: assistantReplyLines.join("\n"),
+      emotion: assistantEmotion,
+      thought: assistantThought,
       replyLines: assistantReplyLines,
       maxConsecutiveMessages: characterProfile.normalizeMaxConsecutiveMessages(
         requestCharacter.maxConsecutiveMessages,
@@ -3800,7 +4013,9 @@ async function requestSummaryReply(messages, config) {
       retractedMode: "",
     };
     state.messages.push(assistantMessage);
-    persistMessages();
+    await persistMessages();
+    resetChatStreamPreview();
+    await revealAssistantReply(assistantMessage, assistantReplyLines);
   } else {
     const failedMessage = requestMessages[requestMessages.length - 1];
     requestMessages.forEach((message) => {
@@ -3819,10 +4034,7 @@ async function requestSummaryReply(messages, config) {
     );
   }
 
-  if (assistantMessage) {
-    await revealAssistantReply(assistantMessage, assistantReplyLines);
-  }
-
+  resetChatStreamPreview();
   state.isReplying = false;
   persistMessages();
   renderChat();

@@ -11,6 +11,10 @@
       "maxDuration": 60,
       "includeFiles": "prompts/**"
     },
+    "api/chat-stream.js": {
+      "maxDuration": 60,
+      "includeFiles": "prompts/**"
+    },
     "api/memory.js": {
       "maxDuration": 60
     }

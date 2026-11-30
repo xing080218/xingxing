@@ -216,7 +216,7 @@
         }
       }
     </style>
-    <link rel="stylesheet" href="/styles.css?v=20261128-02" />
+    <link rel="stylesheet" href="/styles.css?v=20261130-08" />
     <link rel="stylesheet" href="/world-book.css?v=20261128-02" />
     <link rel="stylesheet" href="/beautify.css?v=20261128-02" />
     <link rel="stylesheet" href="/self-profile.css?v=20261128-02" />
@@ -264,7 +264,7 @@
     <div class="bootstrap-status" id="bootstrap-status" role="status" aria-live="polite">
       <strong id="bootstrap-title">正在打开濴星语</strong>
       <span id="bootstrap-message">页面已开始加载，正在检查本地服务。</span>
-          <span class="bootstrap-build" id="bootstrap-build">启动版本 20261128-02</span>
+          <span class="bootstrap-build" id="bootstrap-build">启动版本 20261130-05</span>
       <ol class="bootstrap-steps" aria-label="启动检查">
         <li class="bootstrap-step" data-bootstrap-step="page" data-state="ok">
           <span class="bootstrap-step-marker" aria-hidden="true">1</span>
@@ -967,14 +967,21 @@
                     <span data-icon="chevron-left"></span>
                   </button>
                   <div class="chat-contact">
-                    <div class="chat-avatar chat-header-avatar" id="chat-header-avatar" aria-hidden="true"></div>
+                    <div class="chat-header-avatar-group">
+                      <div class="chat-avatar chat-header-avatar" id="chat-header-avatar" aria-hidden="true"></div>
+                    </div>
                     <div class="chat-contact-copy">
                       <p class="eyebrow">CHARACTER CHAT</p>
                       <h1 id="chat-character-name">小雾</h1>
-                      <span class="chat-api-status" id="chat-api-status">
-                        <span class="status-dot"></span>
-                        未连接
-                      </span>
+                      <button
+                        class="emotion-chip chat-header-emotion-chip"
+                        id="chat-header-emotion-chip"
+                        type="button"
+                        aria-expanded="false"
+                        aria-label="查看角色心声"
+                        title="查看角色心声"
+                        hidden
+                      ></button>
                     </div>
                   </div>
                   <div class="chat-header-actions">
@@ -992,6 +999,12 @@
                       <span data-icon="pen-line"></span>
                     </button>
                   </div>
+                  <div
+                    class="chat-header-thought-panel"
+                    id="chat-header-thought-panel"
+                    role="note"
+                    hidden
+                  ></div>
                 </header>
 
                 <div class="chat-connection-warning is-hidden" id="chat-connection-warning">
@@ -2289,6 +2302,10 @@
     <script src="/js/character-deletion-model.js?v=20261128-02" defer></script>
     <script src="/js/memory-model.js?v=20261128-02" defer></script>
     <script src="/js/storage.js?v=20261128-02" defer></script>
+    <script src="/js/character-emotion-parser.js?v=20261130-05" defer></script>
+    <script src="/js/character-emotion-context.js?v=20261130-05" defer></script>
+    <script src="/js/chat-stream-client.js?v=20261130-05" defer></script>
+    <script src="/js/chat-stream-reveal.js?v=20261130-05" defer></script>
     <script src="/js/memory-store.js?v=20261129-01" defer></script>
     <script src="/js/memory-api.js?v=20261129-01" defer></script>
     <script src="/js/chat-memory-service.js?v=20261129-01" defer></script>
@@ -2297,15 +2314,15 @@
     <script src="/js/home-screen-app.js?v=20261128-02" defer></script>
     <script src="/js/self-profile-avatar.js?v=20261128-02" defer></script>
     <script src="/js/self-profile-app.js?v=20261128-02" defer></script>
-    <script src="/js/sms-model.js?v=20261128-02" defer></script>
+    <script src="/js/sms-model.js?v=20261130-04" defer></script>
     <script src="/js/sms-store.js?v=20261128-02" defer></script>
-    <script src="/js/sms-client.js?v=20261128-02" defer></script>
+    <script src="/js/sms-client.js?v=20261130-04" defer></script>
     <script src="/js/sms-reply-service.js?v=20261128-02" defer></script>
     <script src="/js/sms-renderer.js?v=20261128-02" defer></script>
     <script src="/js/sms-app.js?v=20261128-02" defer></script>
     <script src="/js/appearance-store.js?v=20261128-02" defer></script>
     <script src="/js/backup.js?v=20261128-02" defer></script>
-    <script src="/bootstrap.js?v=20261128-02" defer></script>
+    <script src="/bootstrap.js?v=20261130-05" defer></script>
     <script src="/js/lock-password-store.js?v=20261128-02" defer></script>
     <script src="/js/lock-screen.js?v=20261128-02" defer></script>
     <script src="/js/beautify.js?v=20261128-02" defer></script>
@@ -2319,17 +2336,18 @@
     <script src="/js/moments-model.js?v=20261128-02" defer></script>
     <script src="/js/moments-store.js?v=20261128-02" defer></script>
     <script src="/js/moments-photo-ui.js?v=20261128-02" defer></script>
-    <script src="/js/moments-reaction-client.js?v=20261128-02" defer></script>
+    <script src="/js/moments-reaction-client.js?v=20261130-04" defer></script>
     <script src="/js/moments-reaction-service.js?v=20261128-02" defer></script>
     <script src="/js/conversation-tabs.js?v=20261128-02" defer></script>
     <script src="/js/moments-app.js?v=20261128-02" defer></script>
     <script src="/js/app-transition.js?v=20261128-02" defer></script>
-    <script src="/app.js?v=20261130-01" defer></script>
+    <link rel="stylesheet" href="/chat-emotion.css?v=20261130-08" />
+    <script src="/app.js?v=20261130-08" defer></script>
     <noscript>
       <div class="bootstrap-status bootstrap-status-error">
         <strong>浏览器没有启用 JavaScript</strong>
         <span>请在 Safari 设置中允许 JavaScript，然后刷新页面。</span>
       </div>
     </noscript>
-  </body>
+</body>
 </html>

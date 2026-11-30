@@ -1807,24 +1807,6 @@ svg {
   height: 45px;
 }
 
-.chat-api-status {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 3px;
-  color: #8a8175;
-  font-size: 8px;
-  font-weight: 700;
-}
-
-.chat-api-status.is-connected {
-  color: var(--jade);
-}
-
-.chat-api-status.is-connected .status-dot {
-  background: #2b9b79;
-}
-
 .chat-header-action-button {
   display: grid;
   place-items: center;

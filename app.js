@@ -294,7 +294,7 @@ function cacheElements() {
     "chat-header-emotion-chip",
     "chat-header-thought-panel",
     "chat-character-name",
-    "chat-api-status",
+    "chat-header-thought-trigger",
     "block-character-button",
     "edit-character-button",
     "chat-connection-warning",
@@ -463,10 +463,14 @@ function bindEvents() {
   elements["world-books-back"].addEventListener("click", () => showView("home"));
   elements["self-profile-back"].addEventListener("click", () => showView("home"));
   elements["chat-back"].addEventListener("click", () => showView("characters"));
-  elements["chat-header-emotion-chip"].addEventListener("click", () => {
-    const messageId = elements["chat-header-emotion-chip"].dataset.emotionMessageId;
-    if (messageId) toggleCharacterThought(messageId);
-  });
+  [elements["chat-header-emotion-chip"], elements["chat-header-thought-trigger"]]
+    .filter(Boolean)
+    .forEach((trigger) => {
+      trigger.addEventListener("click", () => {
+        const messageId = trigger.dataset.emotionMessageId;
+        if (messageId) toggleCharacterThought(messageId);
+      });
+    });
   elements["chat-open-settings"].addEventListener("click", () =>
     showView("settings", { settingsPage: "api" }),
   );
@@ -1990,8 +1994,9 @@ function updateCharacterUI() {
 
 function updateChatHeaderEmotion() {
   const chip = elements["chat-header-emotion-chip"];
+  const trigger = elements["chat-header-thought-trigger"];
   const panel = elements["chat-header-thought-panel"];
-  if (!chip || !panel) return;
+  if (!chip || !trigger || !panel) return;
 
   const characterId = state.activeCharacterId;
   const latestReply = [...state.messages]
@@ -2019,6 +2024,11 @@ function updateChatHeaderEmotion() {
     chip.textContent = "";
     chip.setAttribute("aria-expanded", "false");
     chip.removeAttribute("data-emotion-message-id");
+    trigger.disabled = true;
+    trigger.textContent = "心声";
+    trigger.setAttribute("aria-expanded", "false");
+    trigger.removeAttribute("data-emotion-message-id");
+    trigger.title = "还没有角色心声";
     panel.hidden = true;
     panel.textContent = "";
     panel.removeAttribute("data-thought-message-id");
@@ -2040,6 +2050,18 @@ function updateChatHeaderEmotion() {
       : `当前情绪：${emotion || "未知"}`,
   );
   chip.title = thought ? "查看角色心声" : "本轮没有可展开的心声";
+  trigger.disabled = !thought;
+  trigger.textContent = "心声";
+  trigger.setAttribute(
+    "aria-expanded",
+    String(Boolean(thought) && wasOpen),
+  );
+  trigger.title = thought ? "查看角色心声" : "本轮没有可展开的心声";
+  if (thought) {
+    trigger.dataset.emotionMessageId = latestReply.id;
+  } else {
+    trigger.removeAttribute("data-emotion-message-id");
+  }
 
   panel.textContent = thought;
   if (thought) {
@@ -2170,12 +2192,6 @@ function updateBatchControls() {
 }
 
 function updateChatConnectionUI() {
-  if (!elements["chat-api-status"]) return;
-
-  elements["chat-api-status"].classList.toggle("is-connected", state.connected);
-  elements["chat-api-status"].innerHTML = state.connected
-    ? '<span class="status-dot"></span>API 已连接'
-    : '<span class="status-dot"></span>API 未连接';
   elements["chat-connection-warning"].classList.toggle("is-hidden", state.connected);
   updateBatchControls();
   updateSendButton();
@@ -3602,10 +3618,11 @@ function closeCharacterThoughts(exceptMessageId = "") {
     .forEach((panel) => {
       if (panel.dataset.thoughtMessageId === exceptMessageId) return;
       panel.hidden = true;
-      const chip = document.querySelector(
-        `[data-emotion-message-id="${CSS.escape(panel.dataset.thoughtMessageId)}"]`,
-      );
-      if (chip) chip.setAttribute("aria-expanded", "false");
+      document
+        .querySelectorAll(
+          `[data-emotion-message-id="${CSS.escape(panel.dataset.thoughtMessageId)}"]`,
+        )
+        .forEach((chip) => chip.setAttribute("aria-expanded", "false"));
     });
 }
 
@@ -3613,14 +3630,16 @@ function toggleCharacterThought(messageId) {
   const panel = document.querySelector(
     `[data-thought-message-id="${CSS.escape(messageId)}"]`,
   );
-  const chip = document.querySelector(
+  const chips = document.querySelectorAll(
     `[data-emotion-message-id="${CSS.escape(messageId)}"]`,
   );
-  if (!panel || !chip) return;
+  if (!panel || !chips.length) return;
   const shouldOpen = panel.hidden;
   closeCharacterThoughts(shouldOpen ? messageId : "");
   panel.hidden = !shouldOpen;
-  chip.setAttribute("aria-expanded", shouldOpen ? "true" : "false");
+  chips.forEach((chip) =>
+    chip.setAttribute("aria-expanded", shouldOpen ? "true" : "false"),
+  );
 }
 
 function updateChatStreamPreview(text) {

@@ -216,7 +216,7 @@
         }
       }
     </style>
-    <link rel="stylesheet" href="/styles.css?v=20261130-06" />
+    <link rel="stylesheet" href="/styles.css?v=20261130-07" />
     <link rel="stylesheet" href="/world-book.css?v=20261128-02" />
     <link rel="stylesheet" href="/beautify.css?v=20261128-02" />
     <link rel="stylesheet" href="/self-profile.css?v=20261128-02" />
@@ -982,10 +982,17 @@
                     <div class="chat-contact-copy">
                       <p class="eyebrow">CHARACTER CHAT</p>
                       <h1 id="chat-character-name">小雾</h1>
-                      <span class="chat-api-status" id="chat-api-status">
-                        <span class="status-dot"></span>
-                        未连接
-                      </span>
+                      <button
+                        class="chat-header-thought-trigger"
+                        id="chat-header-thought-trigger"
+                        type="button"
+                        aria-expanded="false"
+                        aria-label="查看角色心声"
+                        title="查看角色心声"
+                        disabled
+                      >
+                        心声
+                      </button>
                     </div>
                   </div>
                   <div class="chat-header-actions">
@@ -2345,8 +2352,8 @@
     <script src="/js/conversation-tabs.js?v=20261128-02" defer></script>
     <script src="/js/moments-app.js?v=20261128-02" defer></script>
     <script src="/js/app-transition.js?v=20261128-02" defer></script>
-    <link rel="stylesheet" href="/chat-emotion.css?v=20261130-06" />
-    <script src="/app.js?v=20261130-06" defer></script>
+    <link rel="stylesheet" href="/chat-emotion.css?v=20261130-07" />
+    <script src="/app.js?v=20261130-07" defer></script>
     <noscript>
       <div class="bootstrap-status bootstrap-status-error">
         <strong>浏览器没有启用 JavaScript</strong>

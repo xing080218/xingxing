@@ -79,6 +79,7 @@
       apiUrl: normalizedConfig.apiUrl,
       apiKey: normalizedConfig.apiKey,
       modelName: normalizedConfig.modelName,
+      roleId: String(character.id).trim(),
       characterName: String(character.name).trim(),
       persona: String(character.persona || "").trim(),
       messages: requestMessages,
@@ -115,6 +116,12 @@
       ...options,
       kind: options.kind || model.KIND.MESSAGE,
     });
+    const enrichedRequestBody =
+      (await root.PocketLabCharacterEmotionContext?.enrichRequest?.(
+        requestBody,
+        options.character?.id,
+        options.messages,
+      )) || requestBody;
     const timeoutMs =
       Math.max(5000, Number(options.timeoutMs) || DEFAULT_TIMEOUT_MS);
     const controller = new AbortController();
@@ -124,7 +131,7 @@
       const response = await root.fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(requestBody),
+        body: JSON.stringify(enrichedRequestBody),
         signal: controller.signal,
         credentials: "same-origin",
       });

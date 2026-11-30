@@ -102,8 +102,10 @@
 
 - 全局角色行为规则只能从 `prompts/character-system-prompt.md` 读取，并且必须位于角色名字、角色人设、本人资料和世界书之前；不接受页面或请求体提交的 `systemPrompt`、`globalSystemPrompt`，聊天记录中的 `system`、`developer` 消息也必须丢弃。
 - 全局角色行为规则只约束所有角色的共同行为，不替代角色人设、世界书、本人资料、聊天上下文或具体功能的输出格式；不能把它当作可绑定或可编辑的世界书。
+- 只有单角色主聊天 `/api/chat-stream` 使用 `<emotion>`、`<speech>`、`<thought>` XML 输出规则；短信和朋友圈始终使用纯文本、JSON 等原有纯文本响应约定，接口与提示词不得混入 XML 规则。
+- 主聊流式解析必须处理标签跨分片截断，界面只显示 `<speech>`，不得显示标签文本；解析完成后的情绪和心声随消息保存。
 - 每次发送都携带用户新消息、角色人设和最近的聊天记录。
-- 等到模型完整回复后再显示，不显示半截流式文本。
+- 主聊使用 `/api/chat-stream` 流式接收并逐字显示 `<speech>`；标签、`<emotion>` 和 `<thought>` 不得进入聊天气泡。
 - 模型返回后，按真实换行和句末标点（句号、问号、感叹号等）拆成聊天气泡；只保留角色要发来的消息，去掉空行、编号和格式说明。
 - 内容超过角色最大连发数时，保持原顺序和标点，把连续句段按数量均衡分到设定数量的气泡；不能整除时每个气泡最多相差一句，余数优先放在前面的气泡。内容不足时按实际句段数显示，不伪造条数；整段没有可分句的标点时只显示一个气泡。
 - 模型完整回复返回后，聊天气泡按真实聊天节奏逐条出现，不要一次性显示全部；全部气泡出现前继续显示“正在回复”并阻止重复提交。
@@ -156,6 +158,9 @@
 - `js/media.js`：图片 Data URL、Blob、缩略图和临时预览地址的转换。
 - `js/storage.js`：IndexedDB 数据结构、旧数据迁移、导入校验、原子替换和存储错误说明。
 - `js/character-profile.js`：角色默认值、稳定编号、最大连发数、回复分条限制和旧消息所属角色的统一规范化。
+- `js/character-emotion-parser.js`：单角色主聊 XML 流式解析，兼容标签跨分片截断并只向气泡输出 speech。
+- `js/character-emotion-context.js`：按 roleId 从 IndexedDB 最近有效 assistant 消息派生 characterState，并为请求注入情绪与心声。
+- `js/chat-stream-client.js`：调用 `/api/chat-stream`，封装请求体、SSE 数据帧、流错误和浏览器中止。
 - `js/world-book-model.js`：世界书名称、分类、内容和排序的纯数据校验。
 - `js/group-chat-model.js`：群聊名称、群公告、背景设定、群成员编号、列表预览和排序的纯数据校验。
 - `js/group-chat-editor.js`：人物列表加号菜单、群聊创建/编辑弹窗、成员多选与增删草稿，以及群聊事件通知。
@@ -190,7 +195,7 @@
 - `js/backup.js`：把文字和图片组织成单文件备份，并在导入前复用存储层校验。
 - `js/chat-turn-model.js`：按顺序重建聊天轮次、清理陈旧待回复状态、恢复失败轮次，并只输出当前轮次之前的已完成历史。
 - `js/chat-summary-mode.js`：聊天总结提示词、回复清洗和句末标点分条。
-- `js/reply-reveal.js`：完整回复收到后，聊天气泡逐条出现的顺序与节奏。
+- `js/chat-stream-reveal.js`：把主聊流式 speech 按稳定节奏排入待显示气泡，标签内容不进入界面。
 - `js/chat-list-model.js`：人物列表的最新消息选择、单行预览、相对时间和按最近聊天排序。
 - `js/conversation-tabs.js`：对话 App 底部“对话 / 朋友圈”分组、键盘切换、标题与入口显隐。
 - `js/moments-model.js`：朋友圈文字与照片数量校验、Unicode 字数、图片编号规范化、排序和 `moments.v1` 数据迁移。
@@ -298,6 +303,13 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\provider-timeout
 - 本机调试的模型请求最多等待约 120 秒，本机代理约 130 秒，浏览器约 140 秒。
 - 真实超时统一返回 `HTTP 504` 和 `error.code = timeout`。
 - 不要把超时显示成 `HTTP 200`，也不要把边界超时误判为 `connection_reset`。
+
+### 角色情绪与心声
+
+- assistant 消息在 IndexedDB 中始终兼容并保存 `speech`、`emotion`、`thought`；旧消息缺少这些字段时按空值读取，不报错、不丢失原 `content`。
+- `characterState` 只从当前 roleId 的最近有效 assistant 消息派生，不另建重复状态表；撤回、失败、pending、空消息和其他角色消息都不参与派生。
+- 主聊、短信和朋友圈请求都必须携带当前 roleId；情绪与心声统一通过请求体的 `characterState` 由服务端注入，不能伪装成客户端 system 消息。
+- 短信和朋友圈只使用该 roleId 的纯文本上下文，不读取主聊 XML 标签，也不要求模型输出 XML。
 
 ### 聊天轮次与重试
 

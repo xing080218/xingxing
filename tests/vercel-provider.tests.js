@@ -126,6 +126,11 @@ async function run() {
   const globalSystemPrompt = getCharacterSystemPrompt();
   assert.ok(globalSystemPrompt.length > 0);
   assert.equal(globalSystemPrompt, globalSystemPrompt.trim());
+  assert.doesNotMatch(
+    globalSystemPrompt,
+    /<\s*[/!?]*\s*[A-Za-z][^<>]*>/iu,
+    "The shared character prompt must stay plain text.",
+  );
 
   assert.deepEqual(resolveChatEndpoint("https://api.example.com"), {
     endpoint: "https://api.example.com/v1/chat/completions",
@@ -190,6 +195,11 @@ async function run() {
       "不要输出动作、神态、旁白、心理描写、角色名、说话人标签、编号、总结、分析或格式提示。",
   );
   assert.equal(built.messages[1].content, "你好");
+  assert.doesNotMatch(
+    built.messages[0].content,
+    /<\s*[/!?]*\s*[A-Za-z][^<>]*>/iu,
+    "Chat output rules must not require XML tags.",
+  );
 
   const maximumPersona = buildChatMessages({
     characterName: "占位角色",

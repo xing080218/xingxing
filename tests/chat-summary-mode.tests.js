@@ -57,4 +57,17 @@ assert.deepEqual(splitMessages("第一句。\n\n- 第二句？\n第三句！"), 
 ]);
 assert.deepEqual(splitMessages("只有一句没有标点"), ["只有一句没有标点"]);
 
+const offlinePrompt = buildPrompt(
+  [{ content: "offline scene content" }],
+  "offline",
+);
+assert.match(offlinePrompt, /offline scene content/);
+assert.match(offlinePrompt, /XML/);
+assert.match(offlinePrompt, /Markdown/);
+assert.match(offlinePrompt, /500/);
+assert.match(offlinePrompt, /900/);
+assert.doesNotMatch(offlinePrompt, /<speech>/);
+assert.doesNotMatch(offlinePrompt, /<thought>/);
+assert.doesNotMatch(offlinePrompt, /<emotion>/);
+
 console.log("Chat summary mode tests passed.");

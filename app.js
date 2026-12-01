@@ -180,6 +180,37 @@ function renderOfflineNarrative(value) {
   return escapeHtml(String(value || "")).replace(/\n/g, "<br />");
 }
 
+function getChatModePageElements(value) {
+  const mode = getChatMode(value);
+  return {
+    mode,
+    page: document.getElementById(`chat-${mode}-page`),
+    scroll: document.getElementById(`chat-scroll-${mode}`),
+    empty: document.getElementById(`chat-empty-${mode}`),
+    emptyAvatar: document.getElementById(`chat-empty-avatar-${mode}`),
+    emptyName: document.getElementById(`chat-empty-name-${mode}`),
+    emptyDescription: document.getElementById(
+      `chat-empty-description-${mode}`,
+    ),
+    messageList: document.getElementById(`chat-message-list-${mode}`),
+  };
+}
+
+function getChatMessagesForMode(value) {
+  const mode = getChatMode(value);
+  if (
+    typeof window.PocketLabChatMode?.filterMessagesByChatMode === "function"
+  ) {
+    return window.PocketLabChatMode.filterMessagesByChatMode(
+      state.messages,
+      mode,
+    );
+  }
+  return state.messages.filter(
+    (message) => getChatMode(message.chatMode) === mode,
+  );
+}
+
 document.addEventListener("DOMContentLoaded", initializeApp);
 
 async function initializeApp() {
@@ -342,12 +373,7 @@ function cacheElements() {
     "confirm-character-block-label",
     "chat-connection-warning",
     "chat-open-settings",
-    "chat-scroll",
-    "chat-empty",
-    "chat-empty-avatar",
-    "chat-empty-name",
-    "chat-empty-description",
-    "chat-message-list",
+    "chat-mode-pages",
     "chat-form",
     "chat-mode-switch",
     "chat-block-notice",
@@ -596,7 +622,7 @@ function bindEvents() {
   elements["backup-file"].addEventListener("change", importBackupFile);
   elements["chat-form"].addEventListener("submit", handleChatSubmit);
   elements["chat-mode-switch"].addEventListener("click", handleChatModeSwitch);
-  elements["chat-message-list"].addEventListener("click", handleChatMessageAction);
+  elements["chat-mode-pages"].addEventListener("click", handleChatMessageAction);
   elements["reply-pending-batch"].addEventListener("click", handleReplyPendingBatch);
   elements["chat-input"].addEventListener("input", () => {
     resizeChatInput();
@@ -748,7 +774,7 @@ function showView(viewName, options = {}) {
 
   if (!options.initial) {
     const scrollArea = views[viewName].querySelector(
-      ".character-list-scroll, .settings-scroll, .guide-scroll, .chat-scroll, .sms-scroll, .beautify-scroll, .world-book-scroll, .memory-scroll, .self-profile-scroll",
+      ".character-list-scroll, .settings-scroll, .guide-scroll, .chat-mode-page:not([hidden]) .chat-scroll, .sms-scroll, .beautify-scroll, .world-book-scroll, .memory-scroll, .self-profile-scroll",
     );
     if (scrollArea) scrollArea.scrollTop = 0;
   }
@@ -2243,9 +2269,16 @@ function updateCharacterUI() {
   const hasCharacter = Boolean(state.activeCharacterId && character.id);
   const isBlocked = isCurrentCharacterBlocked();
   elements["chat-character-name"].textContent = name;
-  elements["chat-empty-name"].textContent = name;
   applyAvatar(elements["chat-header-avatar"], name, avatarUrl);
-  applyAvatar(elements["chat-empty-avatar"], name, avatarUrl);
+  ["online", "offline"].forEach((mode) => {
+    const pageElements = getChatModePageElements(mode);
+    pageElements.emptyName.textContent = name;
+    pageElements.emptyDescription.textContent =
+      mode === "offline"
+        ? "写下你的行动或想说的话，让故事从这里继续。"
+        : `用消息和 ${name} 聊聊，这段对话只留在本机。`;
+    applyAvatar(pageElements.emptyAvatar, name, avatarUrl);
+  });
   elements["character-actions-button"].disabled =
     !hasCharacter || isChatInteractionLocked();
   elements["character-actions-button"].setAttribute(
@@ -2265,7 +2298,7 @@ function updateChatHeaderEmotion() {
   if (!chip || !panel) return;
 
   const characterId = state.activeCharacterId;
-  const latestReply = [...state.messages]
+  const latestReply = [...getChatMessagesForMode(state.chatMode)]
     .reverse()
     .find(
       (message) =>
@@ -2473,6 +2506,15 @@ function updateChatModeControls() {
   button.setAttribute("aria-label", actionLabel);
   button.title = actionLabel;
   button.disabled = disabled;
+
+  elements["chat-form"].dataset.chatMode = mode;
+  elements["chat-form"].classList.toggle("is-offline", mode === "offline");
+  elements["chat-input"].placeholder =
+    mode === "offline" ? "描述你的行动或对白…" : "输入消息…";
+  elements["chat-input"].setAttribute(
+    "aria-label",
+    mode === "offline" ? "线下场景中的行动或对白" : "线上聊天消息",
+  );
 }
 
 function handleChatModeSwitch(event) {
@@ -2505,33 +2547,53 @@ function renderChat() {
   updateCharacterUI();
   applyCharacterChatBackground();
 
-  const messageHtml = buildMessageListHtml();
+  const activeMode = getChatMode(state.chatMode);
   const streamPreviewText = state.streamPreview.text;
   const streamMode = getChatMode(
     state.streamPreview.chatMode || state.chatMode,
   );
-  const typingHtml = state.isReplying
-    ? `
-      <div class="chat-typing-row">
-        <div class="message-avatar-wrap">
-          <div class="message-avatar" data-assistant-avatar></div>
+  const typingHtmlByMode = {
+    online: "",
+    offline: "",
+  };
+  if (state.isReplying) {
+    typingHtmlByMode[streamMode] = `
+        <div class="chat-typing-row">
+          <div class="message-avatar-wrap">
+            <div class="message-avatar" data-assistant-avatar></div>
+          </div>
+          ${
+            streamPreviewText
+              ? buildChatStreamPreviewHtml(streamPreviewText, streamMode)
+              : `<div class="typing-bubble" aria-label="正在回复">
+                  <span></span><span></span><span></span>
+                </div>`
+          }
         </div>
-        ${
-          streamPreviewText
-            ? buildChatStreamPreviewHtml(streamPreviewText, streamMode)
-            : `<div class="typing-bubble" aria-label="正在回复">
-                <span></span><span></span><span></span>
-              </div>`
-        }
-      </div>
-    `
-    : "";
+      `;
+  }
 
-  elements["chat-message-list"].innerHTML = messageHtml + typingHtml;
-  elements["chat-message-list"].querySelectorAll("[data-assistant-avatar]").forEach((node) => {
-    applyAvatar(node, state.character.name, state.character.avatarUrl);
+  ["online", "offline"].forEach((mode) => {
+    const pageElements = getChatModePageElements(mode);
+    const messageHtml = buildMessageListHtml(mode);
+    const typingHtml = typingHtmlByMode[mode];
+    const isActive = mode === activeMode;
+
+    pageElements.page.classList.toggle("is-active", isActive);
+    pageElements.page.hidden = !isActive;
+    pageElements.page.setAttribute("aria-hidden", String(!isActive));
+    pageElements.messageList.innerHTML = messageHtml + typingHtml;
+    pageElements.messageList
+      .querySelectorAll("[data-assistant-avatar]")
+      .forEach((node) => {
+        applyAvatar(node, state.character.name, state.character.avatarUrl);
+      });
+    pageElements.empty.classList.toggle(
+      "is-hidden",
+      Boolean(messageHtml || typingHtml),
+    );
   });
-  elements["chat-empty"].classList.toggle("is-hidden", state.messages.length > 0);
+
   elements["chat-reply-status"].classList.toggle("is-hidden", !state.isReplying);
   elements["chat-reply-label"].textContent = state.replyReveal.messageId
     ? "正在回复"
@@ -2542,7 +2604,7 @@ function renderChat() {
   hydrateIcons();
 
   if (state.activeView === "chat") {
-    window.requestAnimationFrame(scrollChatToBottom);
+    window.requestAnimationFrame(() => scrollChatToBottom(activeMode));
   }
 }
 
@@ -2652,13 +2714,14 @@ function buildOfflineMessageHtml(message, { isUser, time, failureHtml, menuHtml 
   `;
 }
 
-function buildMessageListHtml() {
+function buildMessageListHtml(value = state.chatMode) {
+  const messages = getChatMessagesForMode(value);
   const lastIndexByTurn = new Map();
-  state.messages.forEach((message, index) => {
+  messages.forEach((message, index) => {
     lastIndexByTurn.set(getTurnId(message), index);
   });
 
-  return state.messages
+  return messages
     .map((message, index) => {
       const turnId = getTurnId(message);
       let html = "";
@@ -2792,8 +2855,10 @@ function formatMessageTime(timestamp) {
   }).format(new Date(timestamp));
 }
 
-function scrollChatToBottom() {
-  elements["chat-scroll"].scrollTop = elements["chat-scroll"].scrollHeight;
+function scrollChatToBottom(value = state.chatMode) {
+  const scroll = getChatModePageElements(value).scroll;
+  if (!scroll) return;
+  scroll.scrollTop = scroll.scrollHeight;
 }
 
 function resizeChatInput() {
@@ -4038,16 +4103,18 @@ function buildChatStreamPreviewHtml(text, mode) {
 function updateChatStreamPreview(text) {
   const value = String(text || "");
   state.streamPreview.text = value;
-  const preview = elements["chat-message-list"].querySelector(
+  const streamMode = getChatMode(state.streamPreview.chatMode);
+  const pageElements = getChatModePageElements(streamMode);
+  const preview = pageElements.messageList.querySelector(
     "[data-chat-stream-preview]",
   );
   if (preview) {
-    if (isOfflineChatMode(state.streamPreview.chatMode)) {
+    if (isOfflineChatMode(streamMode)) {
       preview.innerHTML = renderOfflineNarrative(value);
     } else {
       preview.textContent = value;
     }
-    scrollChatToBottom();
+    scrollChatToBottom(streamMode);
     return;
   }
   renderChat();

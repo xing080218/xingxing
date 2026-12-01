@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const {
   OFFLINE_CHAT_MODE,
   ONLINE_CHAT_MODE,
+  filterMessagesByChatMode,
   getHistoryPrefix,
   normalizeChatMode,
   normalizeOfflineText,
@@ -15,6 +16,22 @@ assert.equal(normalizeChatMode("unknown"), ONLINE_CHAT_MODE);
 assert.equal(normalizeChatMode("OFFLINE"), OFFLINE_CHAT_MODE);
 assert.equal(getHistoryPrefix("offline"), "[线下聊天]");
 assert.equal(getHistoryPrefix("online"), "[线上聊天]");
+
+const mixedMessages = [
+  { id: "online-default", content: "旧消息" },
+  { id: "online", chatMode: "online", content: "线上" },
+  { id: "offline", chatMode: " Offline ", content: "线下" },
+  { id: "unknown", chatMode: "other", content: "未知" },
+];
+assert.deepEqual(
+  filterMessagesByChatMode(mixedMessages, "online").map((message) => message.id),
+  ["online-default", "online", "unknown"],
+);
+assert.deepEqual(
+  filterMessagesByChatMode(mixedMessages, "offline").map((message) => message.id),
+  ["offline"],
+);
+assert.deepEqual(filterMessagesByChatMode(null, "offline"), []);
 
 assert.equal(
   normalizeOfflineText("  ## Title\r\n\r\n\r\n```text\r\nHello\r\n```  "),

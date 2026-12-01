@@ -216,7 +216,7 @@
         }
       }
     </style>
-    <link rel="stylesheet" href="/styles.css?v=20261201-07" />
+    <link rel="stylesheet" href="/styles.css?v=20261202-02" />
     <link rel="stylesheet" href="/world-book.css?v=20261128-02" />
     <link rel="stylesheet" href="/beautify.css?v=20261128-02" />
     <link rel="stylesheet" href="/self-profile.css?v=20261128-02" />
@@ -1079,14 +1079,58 @@
                   <button id="chat-open-settings" type="button">去设置</button>
                 </div>
 
-                <div class="chat-scroll" id="chat-scroll">
-                  <div class="chat-empty" id="chat-empty">
-                    <div class="chat-avatar chat-empty-avatar" id="chat-empty-avatar" aria-hidden="true"></div>
-                    <p class="eyebrow">A SMALL WORLD</p>
-                    <h2>和 <span id="chat-empty-name">小雾</span> 说句话</h2>
-                    <p id="chat-empty-description">角色会记住这段本地对话。</p>
-                  </div>
-                  <div class="message-list" id="chat-message-list" aria-live="polite"></div>
+                <div class="chat-mode-pages" id="chat-mode-pages">
+                  <section
+                    class="chat-mode-page"
+                    id="chat-online-page"
+                    data-chat-page="online"
+                    aria-label="线上聊天页面"
+                  >
+                    <div class="chat-scroll" id="chat-scroll-online">
+                      <div class="chat-empty" id="chat-empty-online">
+                        <div
+                          class="chat-avatar chat-empty-avatar"
+                          id="chat-empty-avatar-online"
+                          aria-hidden="true"
+                        ></div>
+                        <p class="eyebrow">A SMALL WORLD</p>
+                        <h2>和 <span id="chat-empty-name-online">小雾</span> 说句话</h2>
+                        <p id="chat-empty-description-online">用消息和角色聊聊，这段对话只留在本机。</p>
+                      </div>
+                      <div
+                        class="message-list"
+                        id="chat-message-list-online"
+                        aria-live="polite"
+                      ></div>
+                    </div>
+                  </section>
+
+                  <section
+                    class="chat-mode-page chat-mode-page-offline"
+                    id="chat-offline-page"
+                    data-chat-page="offline"
+                    aria-label="线下聊天页面"
+                    aria-hidden="true"
+                    hidden
+                  >
+                    <div class="chat-scroll" id="chat-scroll-offline">
+                      <div class="chat-empty" id="chat-empty-offline">
+                        <div
+                          class="chat-avatar chat-empty-avatar"
+                          id="chat-empty-avatar-offline"
+                          aria-hidden="true"
+                        ></div>
+                        <p class="eyebrow">SCENE CHAPTER</p>
+                        <h2>和 <span id="chat-empty-name-offline">小雾</span> 走进线下</h2>
+                        <p id="chat-empty-description-offline">写下你的行动或想说的话，让故事从这里继续。</p>
+                      </div>
+                      <div
+                        class="message-list offline-message-list"
+                        id="chat-message-list-offline"
+                        aria-live="polite"
+                      ></div>
+                    </div>
+                  </section>
                 </div>
 
                 <form class="chat-composer" id="chat-form" novalidate>
@@ -2519,7 +2563,7 @@
     <script src="/js/beautify.js?v=20261128-02" defer></script>
     <script src="/js/chat-turn-model.js?v=20261128-02" defer></script>
     <script src="/js/chat-summary-mode.js?v=20261128-02" defer></script>
-    <script src="/js/chat-mode-model.js?v=20261130-09" defer></script>
+    <script src="/js/chat-mode-model.js?v=20261202-02" defer></script>
     <script src="/js/reply-reveal.js?v=20261128-02" defer></script>
     <script src="/js/world-book-app.js?v=20261128-02" defer></script>
     <script src="/js/memory-app.js?v=20261129-02" defer></script>
@@ -2539,10 +2583,10 @@
     <script src="/js/moments-app.js?v=20261201-08" defer></script>
     <script src="/js/app-transition.js?v=20261128-02" defer></script>
     <link rel="stylesheet" href="/chat-emotion.css?v=20261130-08" />
-    <link rel="stylesheet" href="/chat-modes.css?v=20261202-01" />
+    <link rel="stylesheet" href="/chat-modes.css?v=20261202-02" />
     <link rel="stylesheet" href="/chat-character-actions.css?v=20261201-07" />
     <link rel="stylesheet" href="/chat-history-search.css?v=20261201-07" />
-    <script src="/app.js?v=20261201-07" defer></script>
+    <script src="/app.js?v=20261202-02" defer></script>
     <noscript>
       <div class="bootstrap-status bootstrap-status-error">
         <strong>浏览器没有启用 JavaScript</strong>

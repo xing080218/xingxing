@@ -187,10 +187,80 @@
     });
   }
 
+  function appendUserReply(momentId, characterId, content) {
+    return enqueue(async () => {
+      const data = await readStoredData();
+      const result = model.appendUserReply(
+        data,
+        momentId,
+        characterId,
+        content,
+      );
+      await writeStoredData(result.data);
+      const moment = model.getMoment(result.data, momentId);
+      return {
+        data: result.data,
+        moment,
+        reply: result.reply,
+        characterReply: result.characterReply,
+        interaction:
+          moment?.interactions.find(
+            (interaction) => interaction.characterId === characterId,
+          ) || null,
+      };
+    });
+  }
+
+  function updateCharacterReply(
+    momentId,
+    characterId,
+    userReplyId,
+    changes,
+  ) {
+    return enqueue(async () => {
+      const data = await readStoredData();
+      const nextData = model.updateCharacterReply(
+        data,
+        momentId,
+        characterId,
+        userReplyId,
+        changes,
+      );
+      await writeStoredData(nextData);
+      const thread = model.findThread(
+        nextData,
+        momentId,
+        characterId,
+      );
+      return {
+        data: nextData,
+        moment: thread?.moment || null,
+        interaction: thread?.interaction || null,
+        reply:
+          thread?.interaction.replies.find(
+            (reply) =>
+              reply.author === model.REPLY_AUTHOR.CHARACTER &&
+              reply.replyToId === userReplyId,
+          ) || null,
+      };
+    });
+  }
+
   function recoverInterruptedInteractions() {
     return enqueue(async () => {
       const data = await readStoredData();
       const recovered = model.recoverInterruptedInteractions(data);
+      if (recovered.recovered) {
+        await writeStoredData(recovered.data);
+      }
+      return recovered;
+    });
+  }
+
+  function recoverInterruptedReplies() {
+    return enqueue(async () => {
+      const data = await readStoredData();
+      const recovered = model.recoverInterruptedReplies(data);
       if (recovered.recovered) {
         await writeStoredData(recovered.data);
       }
@@ -208,7 +278,10 @@
     getImageBlobs,
     addInteractions,
     updateInteraction,
+    appendUserReply,
+    updateCharacterReply,
     recoverInterruptedInteractions,
+    recoverInterruptedReplies,
     waitForIdle,
   });
 })(window);

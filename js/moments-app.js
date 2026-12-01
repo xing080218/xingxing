@@ -12,7 +12,9 @@
     photoResources: new Map(),
     posts: [],
     reactionService: null,
+    replyUi: null,
     retryingInteractions: new Set(),
+    threadService: null,
   };
   const elements = {};
 
@@ -26,6 +28,9 @@
       !root.PocketLabMomentsStore ||
       !root.PocketLabMomentsReactionService ||
       !root.PocketLabMomentsPhotoUI ||
+      !root.PocketLabMomentsReplyUI ||
+      !root.PocketLabMomentsThreadClient ||
+      !root.PocketLabMomentsThreadService ||
       !root.PocketLabMedia
     ) {
       throw new Error("朋友圈页面没有完成加载。");
@@ -69,6 +74,30 @@
         },
       });
     bindEvents();
+    state.threadService = root.PocketLabMomentsThreadService.create({
+      model: root.PocketLabMomentsModel,
+      store: root.PocketLabMomentsStore,
+      client: root.PocketLabMomentsThreadClient,
+      storage: root.PocketLabStorage,
+      normalizeError: state.normalizeError,
+      onChange: (data) => {
+        if (!state.initialized) return;
+        state.posts = data.moments;
+        renderPosts();
+      },
+    });
+    state.replyUi = root.PocketLabMomentsReplyUI.create({
+      feed: elements.feed,
+      model: root.PocketLabMomentsModel,
+      store: root.PocketLabMomentsStore,
+      threadService: state.threadService,
+      storage: root.PocketLabStorage,
+      onChange: renderPosts,
+      onDataChange: (moments) => {
+        state.posts = moments;
+        renderPosts();
+      },
+    });
     state.reactionService = root.PocketLabMomentsReactionService.create({
       model: root.PocketLabMomentsModel,
       store: root.PocketLabMomentsStore,
@@ -88,6 +117,7 @@
   async function recoverInterruptedInteractions() {
     try {
       await state.reactionService.recoverInterrupted();
+      await state.threadService.recoverInterrupted();
     } catch (error) {
       root.dispatchEvent(
         new CustomEvent("pocketlab:toast", {
@@ -180,6 +210,7 @@
           return;
         }
         closeComposer({ force: true });
+        state.replyUi?.reset();
         releaseAllPhotoResources();
       },
     );
@@ -216,6 +247,7 @@
 
   function renderPosts() {
     setFeedBusy(false);
+    state.replyUi?.syncPosts(state.posts);
     if (!state.posts.length) {
       prunePhotoResources([]);
       const empty = root.document.createElement("div");
@@ -329,14 +361,8 @@
       const list = root.document.createElement("div");
       list.className = "moment-comments";
       comments.forEach((interaction) => {
-        const comment = root.document.createElement("p");
-        comment.className = "moment-comment";
-        const name = root.document.createElement("strong");
-        name.textContent = interaction.characterName || "角色";
-        const copy = root.document.createElement("span");
-        copy.textContent = interaction.comment;
-        comment.append(name, copy);
-        list.append(comment);
+        const thread = state.replyUi?.createThread(post, interaction);
+        if (thread) list.append(thread);
       });
       panel.append(list);
     }
@@ -747,9 +773,21 @@
   root.PocketLabMomentsApp = Object.freeze({
     init,
     refresh,
-    waitForIdle: () =>
-      state.reactionService
-        ? state.reactionService.waitForIdle()
-        : Promise.resolve(),
+    waitForIdle: async () => {
+      const waitForStore =
+        typeof root.PocketLabMomentsStore?.waitForIdle === "function"
+          ? () => root.PocketLabMomentsStore.waitForIdle()
+          : () => Promise.resolve();
+      await waitForStore();
+      await Promise.all([
+        state.reactionService
+          ? state.reactionService.waitForIdle()
+          : Promise.resolve(),
+        state.threadService
+          ? state.threadService.waitForIdle()
+          : Promise.resolve(),
+      ]);
+      await waitForStore();
+    },
   });
 })(window);

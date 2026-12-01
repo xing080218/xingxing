@@ -244,6 +244,16 @@ async function waitForValue(cdp, expression, label, timeoutMs = 20000) {
   );
 }
 
+async function setBrowserViewport(cdp, width, height, mobile) {
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width,
+    height,
+    deviceScaleFactor: 1,
+    mobile,
+  });
+  await sleep(180);
+}
+
 function buildInjectedMockScript() {
   return `
 (() => {
@@ -583,6 +593,58 @@ async function run() {
       `document.getElementById("chat-view").classList.contains("is-active")`,
       "打开角色甲聊天",
     );
+    for (const [width, height, mobile] of [
+      [1280, 900, false],
+      [390, 844, true],
+      [320, 568, true],
+    ]) {
+      await setBrowserViewport(cdp, width, height, mobile);
+      const headerModeLayout = await cdp.evaluate(`
+        (() => {
+          const control = document.getElementById("chat-mode-switch");
+          const menuButton = document.getElementById("character-actions-button");
+          const header = document.querySelector(".chat-header");
+          const controlRect = control.getBoundingClientRect();
+          const menuButtonRect = menuButton.getBoundingClientRect();
+          const headerRect = header.getBoundingClientRect();
+          return {
+            viewportWidth: window.innerWidth,
+            documentWidth: document.documentElement.scrollWidth,
+            parentIsHeaderActions:
+              control.parentElement.classList.contains("chat-header-actions"),
+            outsideComposer: !document.getElementById("chat-form").contains(control),
+            beforeMenuButton:
+              controlRect.right <= menuButtonRect.left + 1 &&
+              menuButtonRect.left - controlRect.right <= 8,
+            sameRow:
+              Math.abs(
+                (controlRect.top + controlRect.bottom) / 2 -
+                  (menuButtonRect.top + menuButtonRect.bottom) / 2
+              ) <= 2,
+            withinHeader:
+              controlRect.left >= headerRect.left - 1 &&
+              controlRect.right <= headerRect.right + 1 &&
+              controlRect.top >= headerRect.top - 1 &&
+              controlRect.bottom <= headerRect.bottom + 1,
+            touchTargets:
+              [...control.querySelectorAll("button")].every(
+                (button) => button.getBoundingClientRect().height >= 32
+              ),
+            labelsFit: control.scrollWidth <= control.clientWidth + 1
+          };
+        })()
+      `);
+      assert.equal(headerModeLayout.viewportWidth, width);
+      assert.ok(headerModeLayout.documentWidth <= width + 1);
+      assert.equal(headerModeLayout.parentIsHeaderActions, true);
+      assert.equal(headerModeLayout.outsideComposer, true);
+      assert.equal(headerModeLayout.beforeMenuButton, true);
+      assert.equal(headerModeLayout.sameRow, true);
+      assert.equal(headerModeLayout.withinHeader, true);
+      assert.equal(headerModeLayout.touchTargets, true);
+      assert.equal(headerModeLayout.labelsFit, true);
+    }
+    await setBrowserViewport(cdp, 390, 844, true);
     await cdp.evaluate(
       `document.querySelector('[data-chat-mode="offline"]').click()`,
     );

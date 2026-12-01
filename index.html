@@ -985,6 +985,14 @@
                     </div>
                   </div>
                   <div class="chat-header-actions chat-character-menu-shell">
+                    <div class="chat-mode-switch" id="chat-mode-switch" role="group" aria-label="聊天模式">
+                      <button class="chat-mode-option is-active" type="button" data-chat-mode="online" aria-pressed="true">
+                        线上聊天
+                      </button>
+                      <button class="chat-mode-option" type="button" data-chat-mode="offline" aria-pressed="false">
+                        线下聊天
+                      </button>
+                    </div>
                     <button
                       class="chat-header-action-button chat-character-menu-button"
                       id="character-actions-button"
@@ -1084,14 +1092,6 @@
                       <strong>已拉黑该角色</strong>
                       <span>聊天记录仍会保留，解除拉黑后可继续聊天。</span>
                     </p>
-                  </div>
-                  <div class="chat-mode-switch" id="chat-mode-switch" role="group" aria-label="聊天模式">
-                    <button class="chat-mode-option is-active" type="button" data-chat-mode="online" aria-pressed="true">
-                      线上聊天
-                    </button>
-                    <button class="chat-mode-option" type="button" data-chat-mode="offline" aria-pressed="false">
-                      线下聊天
-                    </button>
                   </div>
                   <div class="chat-input-row">
                     <textarea
@@ -2535,7 +2535,7 @@
     <script src="/js/moments-app.js?v=20261201-08" defer></script>
     <script src="/js/app-transition.js?v=20261128-02" defer></script>
     <link rel="stylesheet" href="/chat-emotion.css?v=20261130-08" />
-    <link rel="stylesheet" href="/chat-modes.css?v=20261130-09" />
+    <link rel="stylesheet" href="/chat-modes.css?v=20261202-01" />
     <link rel="stylesheet" href="/chat-character-actions.css?v=20261201-07" />
     <link rel="stylesheet" href="/chat-history-search.css?v=20261201-07" />
     <script src="/app.js?v=20261201-07" defer></script>

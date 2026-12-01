@@ -286,7 +286,7 @@ function buildInjectedScript() {
     if (url.pathname === "/api/health") {
       return new Response(JSON.stringify({
         ok: true,
-        build: "20261201-03",
+        build: "20261201-04",
         service: "character-actions-browser-test"
       }), {
         status: 200,
@@ -509,6 +509,46 @@ async function run() {
     `);
     assert.ok(characterId);
     await openCharacterChat(cdp, characterId);
+
+    await cdp.send("DOM.enable");
+    await cdp.send("CSS.enable");
+    const documentNode = await cdp.send("DOM.getDocument", { depth: -1 });
+    const chatInputNode = await cdp.send("DOM.querySelector", {
+      nodeId: documentNode.root.nodeId,
+      selector: "#chat-input",
+    });
+    await cdp.send("CSS.forcePseudoState", {
+      nodeId: chatInputNode.nodeId,
+      forcedPseudoClasses: ["focus"],
+    });
+    const chatControlColors = await cdp.evaluate(`
+      (async () => {
+        const input = document.getElementById("chat-input");
+        const send = document.getElementById("send-chat");
+        const initialBorder = getComputedStyle(input).borderColor;
+        const sendProbe = send.cloneNode(true);
+        sendProbe.removeAttribute("id");
+        sendProbe.removeAttribute("disabled");
+        send.parentNode.append(sendProbe);
+        const sendBackground = getComputedStyle(sendProbe).backgroundColor;
+        sendProbe.remove();
+        await new Promise((resolve) => setTimeout(resolve, 180));
+        return {
+          initialBorder,
+          focusBorder: getComputedStyle(input).borderColor,
+          focusShadow: getComputedStyle(input).boxShadow,
+          sendBackground
+        };
+      })()
+    `);
+    await cdp.send("CSS.forcePseudoState", {
+      nodeId: chatInputNode.nodeId,
+      forcedPseudoClasses: [],
+    });
+    assert.equal(chatControlColors.initialBorder, "rgb(125, 211, 252)");
+    assert.equal(chatControlColors.focusBorder, "rgb(56, 189, 248)");
+    assert.match(chatControlColors.focusShadow, /rgba\(56, 189, 248, 0\.22\)/);
+    assert.equal(chatControlColors.sendBackground, "rgb(56, 189, 248)");
 
     const initialSummaryControls = await cdp.evaluate(`
       (() => {

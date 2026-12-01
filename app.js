@@ -2448,6 +2448,7 @@ function updateChatModeControls() {
   const control = elements["chat-mode-switch"];
   if (!control) return;
 
+  const mode = getChatMode(state.chatMode);
   const hasCharacter = Boolean(
     state.activeCharacterId && state.character?.id,
   );
@@ -2456,13 +2457,22 @@ function updateChatModeControls() {
     isChatInteractionLocked() ||
     getPendingMessages().length > 0;
 
-  control.querySelectorAll("[data-chat-mode]").forEach((button) => {
-    const mode = getChatMode(button.dataset.chatMode);
-    const isActive = mode === getChatMode(state.chatMode);
-    button.classList.toggle("is-active", isActive);
-    button.setAttribute("aria-pressed", String(isActive));
-    button.disabled = disabled;
-  });
+  const button = control.querySelector("[data-chat-mode]");
+  if (!button) return;
+  const label = mode === "offline" ? "线下聊天" : "线上聊天";
+  const actionLabel =
+    mode === "offline"
+      ? "当前为线下聊天，点击切换到线上聊天"
+      : "当前为线上聊天，点击切换到线下聊天";
+
+  button.dataset.chatMode = mode;
+  button.textContent = label;
+  button.classList.toggle("is-active", true);
+  button.classList.toggle("is-offline", mode === "offline");
+  button.setAttribute("aria-pressed", "true");
+  button.setAttribute("aria-label", actionLabel);
+  button.title = actionLabel;
+  button.disabled = disabled;
 }
 
 function handleChatModeSwitch(event) {
@@ -2477,8 +2487,8 @@ function handleChatModeSwitch(event) {
     return;
   }
 
-  const nextMode = getChatMode(target.dataset.chatMode);
-  if (nextMode === getChatMode(state.chatMode)) return;
+  const currentMode = getChatMode(state.chatMode);
+  const nextMode = currentMode === "online" ? "offline" : "online";
   state.chatMode = nextMode;
   updateChatModeControls();
   renderChat();

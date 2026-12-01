@@ -14,6 +14,7 @@
     reactionService: null,
     replyUi: null,
     retryingInteractions: new Set(),
+    threadService: null,
   };
   const elements = {};
 
@@ -28,6 +29,8 @@
       !root.PocketLabMomentsReactionService ||
       !root.PocketLabMomentsPhotoUI ||
       !root.PocketLabMomentsReplyUI ||
+      !root.PocketLabMomentsThreadClient ||
+      !root.PocketLabMomentsThreadService ||
       !root.PocketLabMedia
     ) {
       throw new Error("朋友圈页面没有完成加载。");
@@ -71,10 +74,23 @@
         },
       });
     bindEvents();
+    state.threadService = root.PocketLabMomentsThreadService.create({
+      model: root.PocketLabMomentsModel,
+      store: root.PocketLabMomentsStore,
+      client: root.PocketLabMomentsThreadClient,
+      storage: root.PocketLabStorage,
+      normalizeError: state.normalizeError,
+      onChange: (data) => {
+        if (!state.initialized) return;
+        state.posts = data.moments;
+        renderPosts();
+      },
+    });
     state.replyUi = root.PocketLabMomentsReplyUI.create({
       feed: elements.feed,
       model: root.PocketLabMomentsModel,
       store: root.PocketLabMomentsStore,
+      threadService: state.threadService,
       storage: root.PocketLabStorage,
       onChange: renderPosts,
       onDataChange: (moments) => {
@@ -101,6 +117,7 @@
   async function recoverInterruptedInteractions() {
     try {
       await state.reactionService.recoverInterrupted();
+      await state.threadService.recoverInterrupted();
     } catch (error) {
       root.dispatchEvent(
         new CustomEvent("pocketlab:toast", {
@@ -756,14 +773,21 @@
   root.PocketLabMomentsApp = Object.freeze({
     init,
     refresh,
-    waitForIdle: () =>
-      Promise.all([
+    waitForIdle: async () => {
+      const waitForStore =
+        typeof root.PocketLabMomentsStore?.waitForIdle === "function"
+          ? () => root.PocketLabMomentsStore.waitForIdle()
+          : () => Promise.resolve();
+      await waitForStore();
+      await Promise.all([
         state.reactionService
           ? state.reactionService.waitForIdle()
           : Promise.resolve(),
-        typeof root.PocketLabMomentsStore.waitForIdle === "function"
-          ? root.PocketLabMomentsStore.waitForIdle()
+        state.threadService
+          ? state.threadService.waitForIdle()
           : Promise.resolve(),
-      ]).then(() => undefined),
+      ]);
+      await waitForStore();
+    },
   });
 })(window);

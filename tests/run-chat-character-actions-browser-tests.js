@@ -286,7 +286,7 @@ function buildInjectedScript() {
     if (url.pathname === "/api/health") {
       return new Response(JSON.stringify({
         ok: true,
-        build: "20261201-04",
+        build: "20261201-05",
         service: "character-actions-browser-test"
       }), {
         status: 200,
@@ -602,6 +602,26 @@ async function run() {
       [320, 568, true],
     ]) {
       await setViewport(cdp, width, height, mobile);
+      const userBubbleColors = await cdp.evaluate(`
+        (() => {
+          const bubble = document.querySelector(".message-row-user .user-bubble");
+          if (!bubble) return null;
+          const style = getComputedStyle(bubble);
+          return {
+            backgroundColor: style.backgroundColor,
+            borderColor: style.borderColor,
+            color: style.color
+          };
+        })()
+      `);
+      assert.deepEqual(userBubbleColors, {
+        backgroundColor: "rgb(56, 189, 248)",
+        borderColor: "rgb(14, 165, 233)",
+        color: "rgb(8, 47, 73)",
+      });
+      if (width === 390) {
+        await captureScreenshot(cdp, "sky-blue-user-bubble-390x844.png");
+      }
       const starLayout = await cdp.evaluate(`
         (() => {
           const button = document.getElementById("reply-pending-batch");

@@ -286,7 +286,7 @@ function buildInjectedScript() {
     if (url.pathname === "/api/health") {
       return new Response(JSON.stringify({
         ok: true,
-        build: "20261201-05",
+        build: "20261201-06",
         service: "character-actions-browser-test"
       }), {
         status: 200,
@@ -615,9 +615,9 @@ async function run() {
         })()
       `);
       assert.deepEqual(userBubbleColors, {
-        backgroundColor: "rgb(56, 189, 248)",
-        borderColor: "rgb(14, 165, 233)",
-        color: "rgb(8, 47, 73)",
+        backgroundColor: "rgba(214, 241, 252, 0.96)",
+        borderColor: "rgba(171, 219, 239, 0.86)",
+        color: "rgb(36, 78, 99)",
       });
       if (width === 390) {
         await captureScreenshot(cdp, "sky-blue-user-bubble-390x844.png");

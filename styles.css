@@ -2028,11 +2028,11 @@ svg {
 }
 
 .user-bubble {
-  border-color: #0ea5e9;
+  border-color: rgba(171, 219, 239, 0.86);
   border-radius: 15px 5px 15px 15px;
-  color: #082f49;
-  background: #38bdf8;
-  box-shadow: 0 5px 14px rgba(14, 165, 233, 0.22);
+  color: #244e63;
+  background: rgba(214, 241, 252, 0.96);
+  box-shadow: 0 8px 20px rgba(44, 83, 102, 0.1);
   white-space: pre-wrap;
 }
 

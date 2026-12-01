@@ -57,6 +57,7 @@ const icons = {
   'mouse-pointer-2': '<path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/>',
   'alert-triangle': '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
   loader: '<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
   'pen-line': '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/>',
   ban: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
@@ -325,6 +326,7 @@ function cacheElements() {
     "character-actions-button",
     "character-actions-menu",
     "open-character-editor-page",
+    "open-character-history-search-page",
     "open-character-block-page",
     "character-block-menu-status",
     "character-block-page",
@@ -527,6 +529,10 @@ function bindEvents() {
     "click",
     openCharacterEditor,
   );
+  elements["open-character-history-search-page"].addEventListener(
+    "click",
+    openCharacterHistorySearchPage,
+  );
   elements["open-character-block-page"].addEventListener(
     "click",
     openCharacterBlockPage,
@@ -609,6 +615,10 @@ function bindEvents() {
         menu.removeAttribute("open");
       });
       if (state.isDeletingCharacter) return;
+      if (window.PocketLabChatHistorySearchApp?.isOpen?.()) {
+        window.PocketLabChatHistorySearchApp.close();
+        return;
+      }
       if (isCharacterActionsMenuOpen()) {
         closeCharacterActionsMenu(true);
         return;
@@ -704,6 +714,9 @@ function showView(viewName, options = {}) {
   if (viewName !== "chat") {
     closeCharacterActionsMenu();
     closeCharacterBlockPage(false);
+    window.PocketLabChatHistorySearchApp?.close?.({
+      shouldFocus: false,
+    });
   }
   const previousView = state.activeView;
   if (
@@ -2137,8 +2150,33 @@ function isCharacterBlockPageOpen() {
   return !elements["character-block-page"].classList.contains("is-hidden");
 }
 
+function openCharacterHistorySearchPage() {
+  closeCharacterActionsMenu();
+  closeCharacterBlockPage(false);
+  closeCharacterThoughts();
+
+  if (!state.activeCharacterId || !state.character?.id) {
+    showToast("请先从角色列表选择要搜索的角色。");
+    showView("characters");
+    return;
+  }
+
+  const opened = window.PocketLabChatHistorySearchApp?.open?.({
+    roleId: state.activeCharacterId,
+    characterName: state.character.name,
+    trigger: elements["character-actions-button"],
+  });
+
+  if (!opened) {
+    showToast("搜索记录页面没有加载，请刷新页面后重试。");
+  }
+}
+
 function openCharacterBlockPage() {
   closeCharacterActionsMenu();
+  window.PocketLabChatHistorySearchApp?.close?.({
+    shouldFocus: false,
+  });
   if (isChatInteractionLocked()) {
     showToast("请等待当前回复或保存完成后再管理拉黑状态。");
     return;

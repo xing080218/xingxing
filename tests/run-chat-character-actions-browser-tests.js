@@ -244,7 +244,7 @@ function buildInjectedScript() {
     if (url.pathname === "/api/health") {
       return new Response(JSON.stringify({
         ok: true,
-        build: "20261201-01",
+        build: "20261201-02",
         service: "character-actions-browser-test"
       }), {
         status: 200,
@@ -480,7 +480,11 @@ async function run() {
     `);
     assert.equal(firstMenu.expanded, "true");
     assert.equal(firstMenu.hidden, false);
-    assert.deepEqual(firstMenu.labels, ["编辑角色", "角色拉黑"]);
+    assert.deepEqual(firstMenu.labels, [
+      "编辑角色",
+      "搜索记录",
+      "角色拉黑",
+    ]);
     assert.equal(
       firstMenu.withinViewport,
       true,
@@ -545,6 +549,275 @@ async function run() {
       })()
     `);
     assert.equal(savedName, "三点菜单测试角色");
+
+    await cdp.evaluate(`
+      (async () => {
+        const otherRoleId = "browser-search-other-role";
+        await window.PocketLabStorage.saveMessagesForCharacter(
+          "${characterId}",
+          [
+            {
+              id: "search-current-user",
+              role: "user",
+              content: "我们明天去海边看日出吧",
+              chatMode: "online",
+              createdAt: 1764604801000,
+              order: 1,
+              turnId: "search-turn-1"
+            },
+            {
+              id: "search-current-assistant",
+              role: "assistant",
+              content: "完整回复正文",
+              speech: "我会准备好海边的东西。",
+              thought: "希望明天天气好。",
+              emotion: "期待",
+              chatMode: "online",
+              createdAt: 1764604802000,
+              order: 2,
+              turnId: "search-turn-1"
+            },
+            {
+              id: "search-current-offline",
+              role: "assistant",
+              content: "海边风掠过窗沿，潮声越来越近。",
+              speech: "线下气泡不应覆盖这段正文。",
+              chatMode: "offline",
+              createdAt: 1764604803000,
+              order: 3,
+              turnId: "search-turn-2"
+            },
+            {
+              id: "search-current-retracted",
+              role: "assistant",
+              content: "这条海边消息已经撤回",
+              chatMode: "online",
+              retracted: true,
+              createdAt: 1764604804000,
+              order: 4,
+              turnId: "search-turn-3"
+            }
+          ]
+        );
+        await window.PocketLabStorage.saveMessagesForCharacter(
+          otherRoleId,
+          [
+            {
+              id: "search-other-role",
+              role: "assistant",
+              content: "另一个角色的海边记录",
+              chatMode: "online",
+              createdAt: 1764604805000,
+              order: 1,
+              turnId: "search-turn-other"
+            }
+          ]
+        );
+      })()
+    `);
+    await cdp.evaluate(`
+      (() => {
+        document.getElementById("character-actions-button").click();
+        document.getElementById("open-character-history-search-page").click();
+      })()
+    `);
+    await waitForValue(
+      cdp,
+      `!document.getElementById("character-history-page").classList.contains("is-hidden") &&
+        document.getElementById("character-history-search-status").dataset.state === "idle" &&
+        document.activeElement ===
+          document.getElementById("character-history-search-input")`,
+      "chat history search page",
+    );
+    const searchPage = await cdp.evaluate(`
+      (() => {
+        const page = document.getElementById("character-history-page");
+        const chat = document.getElementById("chat-view");
+        const rect = page.getBoundingClientRect();
+        const chatRect = chat.getBoundingClientRect();
+        return {
+          roleName: document.getElementById("character-history-role-name").textContent.trim(),
+          initialStatus: document.getElementById("character-history-search-status").textContent.trim(),
+          withinChat:
+            Math.abs(rect.left - chatRect.left) <= 1 &&
+            Math.abs(rect.top - chatRect.top) <= 1 &&
+            Math.abs(rect.width - chatRect.width) <= 1 &&
+            Math.abs(rect.height - chatRect.height) <= 1,
+          focused: document.activeElement ===
+            document.getElementById("character-history-search-input")
+        };
+      })()
+    `);
+    assert.equal(searchPage.roleName, "三点菜单测试角色");
+    assert.equal(searchPage.initialStatus, "当前保留 4 条记录");
+    assert.equal(searchPage.withinChat, true);
+    assert.equal(searchPage.focused, true);
+
+    await cdp.evaluate(`
+      (() => {
+        const input = document.getElementById("character-history-search-input");
+        input.value = "海边";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        document.getElementById("character-history-search-form").requestSubmit();
+      })()
+    `);
+    await waitForValue(
+      cdp,
+      `document.getElementById("character-history-search-status").dataset.state === "ready"`,
+      "chat history search results",
+    );
+    const searchResults = await cdp.evaluate(`
+      (() => {
+        const rows = [
+          ...document.querySelectorAll(".chat-history-search-result")
+        ];
+        return {
+          status: document.getElementById("character-history-search-status").textContent.trim(),
+          ids: rows.map((row) => row.dataset.messageId),
+          modes: rows.map((row) => row.dataset.chatMode),
+          text: rows.map((row) => row.textContent),
+          highlighted: rows.reduce(
+            (count, row) => count + row.querySelectorAll("mark").length,
+            0
+          ),
+          clearVisible:
+            !document.getElementById("character-history-search-clear")
+              .classList.contains("is-hidden")
+        };
+      })()
+    `);
+    assert.equal(searchResults.status, "找到 3 条记录");
+    assert.deepEqual(searchResults.ids, [
+      "search-current-offline",
+      "search-current-assistant",
+      "search-current-user",
+    ]);
+    assert.deepEqual(searchResults.modes, ["offline", "online", "online"]);
+    assert.equal(searchResults.text.some((text) => text.includes("另一个角色")), false);
+    assert.equal(searchResults.text.some((text) => text.includes("已经撤回")), false);
+    assert.ok(searchResults.highlighted >= 3);
+    assert.equal(searchResults.clearVisible, true);
+
+    await cdp.evaluate(`
+      (() => {
+        const input = document.getElementById("character-history-search-input");
+        input.value = "只属于别的角色";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        document.getElementById("character-history-search-form").requestSubmit();
+      })()
+    `);
+    await waitForValue(
+      cdp,
+      `document.getElementById("character-history-search-status").dataset.state === "empty" &&
+        document.querySelectorAll(".chat-history-search-result").length === 0`,
+      "chat history empty search",
+    );
+    const emptySearch = await cdp.evaluate(`
+      (() => ({
+        status: document.getElementById("character-history-search-status").textContent.trim(),
+        stateTitle: document.querySelector(
+          ".chat-history-search-state strong"
+        )?.textContent.trim() || ""
+      }))()
+    `);
+    assert.equal(emptySearch.status, "没有匹配的记录");
+    assert.equal(emptySearch.stateTitle, "没有找到相关记录");
+
+    await cdp.evaluate(
+      `document.getElementById("character-history-search-clear").click()`,
+    );
+    await waitForValue(
+      cdp,
+      `document.getElementById("character-history-search-status").dataset.state === "idle" &&
+        document.getElementById("character-history-search-input").value === ""`,
+      "chat history search clear",
+    );
+    const searchScreenshot = await captureScreenshot(
+      cdp,
+      "chat-history-search-390x844.png",
+    );
+
+    await cdp.evaluate(`
+      (() => {
+        document.getElementById("character-history-search-input").dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Escape",
+            bubbles: true,
+            cancelable: true
+          })
+        );
+      })()
+    `);
+    await waitForValue(
+      cdp,
+      `document.getElementById("character-history-page").classList.contains("is-hidden")`,
+      "chat history search escape close",
+    );
+    await sleep(80);
+    const searchClosed = await cdp.evaluate(`
+      (() => ({
+        hidden:
+          document.getElementById("character-history-page")
+            .classList.contains("is-hidden"),
+        focusRestored:
+          document.activeElement ===
+          document.getElementById("character-actions-button")
+      }))()
+    `);
+    assert.deepEqual(searchClosed, {
+      hidden: true,
+      focusRestored: true,
+    });
+
+    await setViewport(cdp, 320, 568);
+    await cdp.evaluate(`
+      (() => {
+        document.getElementById("character-actions-button").click();
+        document.getElementById("open-character-history-search-page").click();
+      })()
+    `);
+    await waitForValue(
+      cdp,
+      `!document.getElementById("character-history-page").classList.contains("is-hidden") &&
+        document.getElementById("character-history-search-status").dataset.state === "idle"`,
+      "chat history search narrow viewport",
+    );
+    const narrowSearchLayout = await cdp.evaluate(`
+      (() => {
+        const page = document.getElementById("character-history-page");
+        const form = document.getElementById("character-history-search-form");
+        const submit = document.getElementById("character-history-search-submit");
+        const rect = page.getBoundingClientRect();
+        const formRect = form.getBoundingClientRect();
+        const submitRect = submit.getBoundingClientRect();
+        return {
+          documentWidth: document.documentElement.scrollWidth,
+          viewportWidth: window.innerWidth,
+          pageWithinViewport:
+            rect.left >= -1 && rect.right <= window.innerWidth + 1,
+          formWithinPage:
+            formRect.left >= rect.left - 1 &&
+            formRect.right <= rect.right + 1,
+          submitWithinPage:
+            submitRect.left >= rect.left - 1 &&
+            submitRect.right <= rect.right + 1
+        };
+      })()
+    `);
+    assert.ok(narrowSearchLayout.documentWidth <= narrowSearchLayout.viewportWidth + 1);
+    assert.equal(narrowSearchLayout.pageWithinViewport, true);
+    assert.equal(narrowSearchLayout.formWithinPage, true);
+    assert.equal(narrowSearchLayout.submitWithinPage, true);
+    await captureScreenshot(cdp, "chat-history-search-320x568.png");
+    await cdp.evaluate(
+      `document.getElementById("character-history-back").click()`,
+    );
+    await waitForValue(
+      cdp,
+      `document.getElementById("character-history-page").classList.contains("is-hidden")`,
+      "chat history search back close",
+    );
+    await setViewport(cdp, 390, 844);
 
     await cdp.evaluate(`
       (() => {
@@ -799,7 +1072,7 @@ async function run() {
     }
 
     console.log(
-      `Chat character actions browser tests passed. Screenshots: ${menuScreenshot}, ${editorScreenshot}, ${blockScreenshot}`,
+      `Chat character actions browser tests passed. Screenshots: ${menuScreenshot}, ${editorScreenshot}, ${searchScreenshot}, ${blockScreenshot}`,
     );
   } finally {
     try {

@@ -1,13 +1,13 @@
 .chat-mode-switch {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 0;
   align-self: flex-start;
-  padding: 3px;
+  padding: 2px;
   margin: 0 0 8px 4px;
   border: 1px solid rgba(40, 69, 84, 0.12);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.62);
+  background: rgba(255, 255, 255, 0.52);
   box-shadow: 0 8px 20px rgba(37, 87, 108, 0.08);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
@@ -18,7 +18,7 @@
   padding: 7px 13px;
   border: 0;
   border-radius: 999px;
-  background: transparent;
+  background: rgba(255, 255, 255, 0.16);
   color: #667b86;
   font: inherit;
   font-size: 12px;
@@ -27,13 +27,28 @@
   transition:
     color 180ms ease,
     background 180ms ease,
-    box-shadow 180ms ease;
+    box-shadow 180ms ease,
+    transform 180ms ease;
+}
+
+.chat-mode-option:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.chat-mode-option.is-active[data-chat-mode="online"] {
+  color: #24576b;
+  background: rgba(234, 248, 254, 0.96);
+  box-shadow: 0 2px 8px rgba(37, 128, 158, 0.16);
+}
+
+.chat-mode-option.is-active[data-chat-mode="offline"] {
+  color: #705728;
+  background: rgba(255, 247, 221, 0.96);
+  box-shadow: 0 2px 8px rgba(166, 128, 45, 0.16);
 }
 
 .chat-mode-option.is-active {
   color: #284554;
-  background: rgba(255, 255, 255, 0.93);
-  box-shadow: 0 2px 8px rgba(37, 87, 108, 0.12);
 }
 
 .chat-mode-option:disabled {
@@ -140,7 +155,7 @@
   }
 
   .chat-header-actions .chat-mode-option {
-    min-width: 48px;
+    min-width: 58px;
     padding: 8px 6px;
     font-size: 10px;
   }

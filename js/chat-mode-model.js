@@ -61,11 +61,19 @@
     return normalizeChatMode(message && message.chatMode);
   }
 
+  function filterMessagesByChatMode(messages, value) {
+    const mode = normalizeChatMode(value);
+    return (Array.isArray(messages) ? messages : []).filter(
+      (message) => getMessageChatMode(message) === mode,
+    );
+  }
+
   const api = Object.freeze({
     ONLINE_CHAT_MODE,
     OFFLINE_CHAT_MODE,
     VALID_CHAT_MODES,
     escapeHtml,
+    filterMessagesByChatMode,
     getHistoryPrefix,
     getMessageChatMode,
     isOfflineChatMode,

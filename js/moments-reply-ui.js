@@ -10,9 +10,11 @@
     model: null,
     onChange: null,
     onDataChange: null,
+    retryingThreadReplies: new Set(),
     saving: new Set(),
     storage: null,
     store: null,
+    threadService: null,
   };
 
   function create(options = {}) {
@@ -23,6 +25,7 @@
       !options.feed ||
       !options.model ||
       !options.store ||
+      !options.threadService ||
       !root.document
     ) {
       throw new Error("朋友圈回复界面没有完成加载。");
@@ -31,6 +34,7 @@
     state.feed = options.feed;
     state.model = options.model;
     state.store = options.store;
+    state.threadService = options.threadService;
     state.storage = options.storage || null;
     state.onChange =
       typeof options.onChange === "function" ? options.onChange : null;
@@ -52,6 +56,10 @@
 
   function createKey(momentId, characterId) {
     return `${momentId}\u0000${characterId}`;
+  }
+
+  function createThreadReplyKey(momentId, characterId, userReplyId) {
+    return `${momentId}\u0000${characterId}\u0000${userReplyId}`;
   }
 
   function createThread(post, interaction) {
@@ -77,19 +85,10 @@
     if (replies.length) {
       const replyList = root.document.createElement("div");
       replyList.className = "moment-comment-replies";
-      replyList.setAttribute("aria-label", "我的回复");
+      replyList.setAttribute("aria-label", "评论回复记录");
       replies.forEach((reply) => {
-        const row = root.document.createElement("p");
-        row.className = "moment-comment-reply";
-        const replyName = root.document.createElement("strong");
-        replyName.textContent =
-          reply.author === state.model.REPLY_AUTHOR.CHARACTER
-            ? interaction.characterName || "角色"
-            : "我";
-        const replyCopy = root.document.createElement("span");
-        replyCopy.textContent = reply.content;
-        row.append(replyName, replyCopy);
-        replyList.append(row);
+        const row = createReplyRow(post, interaction, reply);
+        if (row) replyList.append(row);
       });
       thread.append(replyList);
     }
@@ -116,6 +115,97 @@
       thread.append(createComposer(post, interaction, key));
     }
     return thread;
+  }
+
+  function createReplyRow(post, interaction, reply) {
+    const status = reply?.status || state.model.REPLY_STATUS.SENT;
+    if (reply?.author === state.model.REPLY_AUTHOR.CHARACTER) {
+      if (status === state.model.REPLY_STATUS.PENDING) {
+        return createPendingReply(post, interaction, reply);
+      }
+      if (status === state.model.REPLY_STATUS.FAILED) {
+        return createFailedReply(post, interaction, reply);
+      }
+    }
+    if (!reply?.content) return null;
+
+    const row = root.document.createElement("p");
+    row.className = "moment-comment-reply";
+    row.dataset.momentReplyId = reply.id || "";
+    if (reply.author === state.model.REPLY_AUTHOR.CHARACTER) {
+      row.classList.add("is-character");
+    } else {
+      row.classList.add("is-user");
+    }
+    const replyName = root.document.createElement("strong");
+    replyName.textContent =
+      reply.author === state.model.REPLY_AUTHOR.CHARACTER
+        ? interaction.characterName || "角色"
+        : "我";
+    const replyCopy = root.document.createElement("span");
+    replyCopy.textContent = reply.content;
+    row.append(replyName, replyCopy);
+    return row;
+  }
+
+  function createPendingReply(post, interaction, reply) {
+    const row = root.document.createElement("div");
+    row.className =
+      "moment-comment-reply is-character moment-thread-reply-pending";
+    row.dataset.momentReplyId = reply.id || "";
+    row.dataset.characterReplyFor = reply.replyToId || "";
+    row.setAttribute("role", "status");
+    const replyName = root.document.createElement("strong");
+    replyName.textContent = interaction.characterName || "角色";
+    const status = root.document.createElement("span");
+    status.textContent = "正在回复…";
+    row.append(replyName, status);
+    return row;
+  }
+
+  function createFailedReply(post, interaction, reply) {
+    const failure = reply.error || {};
+    const key = createThreadReplyKey(
+      post.id,
+      interaction.characterId,
+      reply.replyToId,
+    );
+    const box = root.document.createElement("div");
+    box.className = "moment-thread-reply-failure";
+    box.dataset.momentReplyId = reply.id || "";
+    box.dataset.characterReplyFor = reply.replyToId || "";
+    box.setAttribute("role", "alert");
+
+    const heading = root.document.createElement("div");
+    heading.className = "moment-thread-reply-failure-heading";
+    const name = root.document.createElement("strong");
+    name.textContent = `${interaction.characterName || "角色"}没有回复成功`;
+    heading.append(name);
+    if (Number(failure.status) > 0) {
+      const httpStatus = root.document.createElement("span");
+      httpStatus.textContent = `HTTP ${Number(failure.status)}`;
+      heading.append(httpStatus);
+    }
+
+    const reason = root.document.createElement("p");
+    reason.textContent =
+      [failure.title, failure.message].filter(Boolean).join("：") ||
+      "模型服务没有返回可显示的原因。";
+    const next = root.document.createElement("small");
+    next.textContent =
+      failure.nextStep ||
+      "检查 API 设置和网络后，点击“重试”。";
+    const retrying = state.retryingThreadReplies.has(key);
+    const retry = root.document.createElement("button");
+    retry.type = "button";
+    retry.dataset.retryMomentThreadReply = "";
+    retry.dataset.momentId = post.id;
+    retry.dataset.characterId = interaction.characterId;
+    retry.dataset.userReplyId = reply.replyToId || "";
+    retry.textContent = retrying ? "正在重试…" : "重试";
+    retry.disabled = retrying || !reply.replyToId;
+    box.append(heading, reason, next, retry);
+    return box;
   }
 
   function createComposer(post, interaction, key) {
@@ -194,6 +284,14 @@
         : null;
     if (!target || !state.feed.contains(target)) return;
 
+    if (target.matches("[data-retry-moment-thread-reply]")) {
+      void retryThreadReply(
+        target.dataset.momentId || "",
+        target.dataset.characterId || "",
+        target.dataset.userReplyId || "",
+      );
+      return;
+    }
     if (target.matches("[data-moment-reply-toggle]")) {
       toggleComposer(
         target.dataset.momentId || "",
@@ -311,7 +409,7 @@
     state.errors.delete(key);
     requestRender();
 
-    let postsUpdated = false;
+    let savedReply = null;
     try {
       const result = await state.store.appendUserReply(
         momentId,
@@ -321,7 +419,11 @@
       state.drafts.delete(key);
       state.errors.delete(key);
       state.activeKey = "";
-      postsUpdated = true;
+      savedReply = {
+        momentId,
+        characterId,
+        userReplyId: result.reply?.id || "",
+      };
       state.onDataChange?.(result.data.moments);
       root.dispatchEvent(
         new CustomEvent("pocketlab:toast", {
@@ -332,13 +434,76 @@
       state.errors.set(key, describeError(error));
     } finally {
       state.saving.delete(key);
-      if (postsUpdated) {
-        requestRender();
-      } else {
-        requestRender();
+      requestRender();
+      if (savedReply?.userReplyId) {
+        startCharacterReply(savedReply);
+      } else if (!state.activeKey) {
         focusActiveInput();
       }
     }
+  }
+
+  function startCharacterReply(context) {
+    if (!state.threadService || !context.userReplyId) return;
+    void state.threadService
+      .generateReply(
+        context.momentId,
+        context.characterId,
+        context.userReplyId,
+      )
+      .catch((error) => {
+        dispatchThreadError(error);
+      });
+  }
+
+  async function retryThreadReply(momentId, characterId, userReplyId) {
+    const key = createThreadReplyKey(
+      momentId,
+      characterId,
+      userReplyId,
+    );
+    if (
+      !momentId ||
+      !characterId ||
+      !userReplyId ||
+      !state.threadService ||
+      state.retryingThreadReplies.has(key)
+    ) {
+      return;
+    }
+
+    state.retryingThreadReplies.add(key);
+    requestRender();
+    try {
+      await state.threadService.retryReply(
+        momentId,
+        characterId,
+        userReplyId,
+      );
+    } catch (error) {
+      dispatchThreadError(error);
+    } finally {
+      state.retryingThreadReplies.delete(key);
+      requestRender();
+    }
+  }
+
+  function dispatchThreadError(error) {
+    const description =
+      state.threadService?.describeGenerationError?.(error) || {};
+    root.dispatchEvent(
+      new CustomEvent("pocketlab:toast", {
+        detail: {
+          message: `${
+            description.title || "角色回复失败"
+          }：${
+            description.message ||
+            error?.message ||
+            "浏览器没有返回详细原因。"
+          }`,
+        },
+      }),
+    );
   }
 
   function describeError(error) {
@@ -383,12 +548,31 @@
 
   function syncPosts(posts) {
     const validKeys = new Set();
+    const validThreadReplyKeys = new Set();
     (Array.isArray(posts) ? posts : []).forEach((post) => {
       (Array.isArray(post.interactions) ? post.interactions : []).forEach(
         (interaction) => {
           if (interaction.comment) {
             validKeys.add(createKey(post.id, interaction.characterId));
           }
+          (
+            Array.isArray(interaction.replies)
+              ? interaction.replies
+              : []
+          ).forEach((reply) => {
+            if (
+              reply.author === state.model.REPLY_AUTHOR.CHARACTER &&
+              reply.replyToId
+            ) {
+              validThreadReplyKeys.add(
+                createThreadReplyKey(
+                  post.id,
+                  interaction.characterId,
+                  reply.replyToId,
+                ),
+              );
+            }
+          });
         },
       );
     });
@@ -397,6 +581,11 @@
       [...collection.keys()].forEach((key) => {
         if (!validKeys.has(key)) collection.delete(key);
       });
+    });
+    [...state.retryingThreadReplies].forEach((key) => {
+      if (!validThreadReplyKeys.has(key)) {
+        state.retryingThreadReplies.delete(key);
+      }
     });
     if (
       state.activeKey &&
@@ -415,15 +604,20 @@
   }
 
   function isBusy() {
-    return state.saving.size > 0;
+    return (
+      state.saving.size > 0 ||
+      state.retryingThreadReplies.size > 0
+    );
   }
 
   const api = Object.freeze({
     create,
     createKey,
+    createThreadReplyKey,
     createThread,
     isBusy,
     reset,
+    retryThreadReply,
     syncPosts,
   });
   root.PocketLabMomentsReplyUI = api;

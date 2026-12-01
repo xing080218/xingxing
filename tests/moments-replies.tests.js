@@ -67,7 +67,7 @@ function createLegacyData() {
 
 function testModelMigrationAndValidation() {
   const migrated = model.normalizeMomentData(createLegacyData());
-  assert.equal(migrated.version, 4);
+  assert.equal(migrated.version, 5);
   assert.equal(migrated.moments.length, 1);
   assert.equal(migrated.moments[0].content, "A legacy Moment");
   assert.deepEqual(migrated.moments[0].imageIds, ["photo-legacy"]);
@@ -152,7 +152,26 @@ function testReplyAppendAndErrors() {
   ).interactions[0];
   assert.deepEqual(
     interaction.replies.map((reply) => reply.id),
-    ["reply-first", "reply-second"],
+    [
+      "reply-first",
+      first.characterReply.id,
+      "reply-second",
+      second.characterReply.id,
+    ],
+  );
+  assert.equal(interaction.replies[0].status, model.REPLY_STATUS.SENT);
+  assert.equal(
+    interaction.replies[1].status,
+    model.REPLY_STATUS.PENDING,
+  );
+  assert.equal(
+    interaction.replies[1].replyToId,
+    interaction.replies[0].id,
+  );
+  assert.equal(interaction.replies[2].status, model.REPLY_STATUS.SENT);
+  assert.equal(
+    interaction.replies[3].status,
+    model.REPLY_STATUS.PENDING,
   );
   assert.equal(interaction.updatedAt, 210);
 
@@ -239,16 +258,129 @@ async function testStorePersistenceAndQueue() {
   const reloaded = await refreshedStore.load();
   const replies =
     reloaded.moments[0].interactions[0].replies;
+  const userReplies = replies.filter(
+    (reply) => reply.author === model.REPLY_AUTHOR.USER,
+  );
+  const characterReplies = replies.filter(
+    (reply) => reply.author === model.REPLY_AUTHOR.CHARACTER,
+  );
   assert.deepEqual(
-    replies.map((reply) => reply.content),
+    userReplies.map((reply) => reply.content),
     ["Queued reply one", "Queued reply two", "Queued reply three"],
   );
-  assert.ok(replies.every((reply) => reply.author === model.REPLY_AUTHOR.USER));
+  assert.equal(characterReplies.length, 3);
+  assert.ok(
+    characterReplies.every(
+      (reply) =>
+        reply.status === model.REPLY_STATUS.PENDING &&
+        reply.replyToId &&
+        !reply.content,
+    ),
+  );
+}
+
+function testCharacterReplyUpdatesAndRecovery() {
+  const migrated = model.normalizeMomentData(createLegacyData());
+  const first = model.appendUserReply(
+    migrated,
+    "moment-legacy",
+    "character-one",
+    "Please answer me.",
+    {
+      id: "reply-user",
+      characterReplyId: "reply-character",
+      now: 300,
+    },
+  );
+  const thread = model.findThread(
+    first.data,
+    "moment-legacy",
+    "character-one",
+  );
+  assert.equal(thread.interaction.replies.length, 2);
+
+  const sent = model.updateCharacterReply(
+    first.data,
+    "moment-legacy",
+    "character-one",
+    "reply-user",
+    {
+      content: "I answered you.",
+      status: model.REPLY_STATUS.SENT,
+      error: null,
+    },
+  );
+  const sentReply = model
+    .findThread(sent, "moment-legacy", "character-one")
+    .interaction.replies.find((reply) => reply.id === "reply-character");
+  assert.equal(sentReply.content, "I answered you.");
+  assert.equal(sentReply.status, model.REPLY_STATUS.SENT);
+  assert.equal(sentReply.replyToId, "reply-user");
+
+  const recovered = model.recoverInterruptedReplies(first.data, 400);
+  const recoveredReply = model
+    .findThread(recovered.data, "moment-legacy", "character-one")
+    .interaction.replies.find((reply) => reply.id === "reply-character");
+  assert.equal(recovered.recovered, 1);
+  assert.equal(recoveredReply.status, model.REPLY_STATUS.FAILED);
+  assert.match(recoveredReply.error.message, /刷新|关闭/);
+
+  const otherCharacterData = model.normalizeMomentData({
+    moments: [
+      {
+        id: "moment-two-characters",
+        content: "Two characters",
+        imageIds: [],
+        createdAt: 1,
+        updatedAt: 1,
+        interactions: [
+          {
+            characterId: "character-one",
+            characterName: "One",
+            liked: true,
+            comment: "First comment",
+            status: model.INTERACTION_STATUS.SENT,
+            createdAt: 1,
+            updatedAt: 1,
+          },
+          {
+            characterId: "character-two",
+            characterName: "Two",
+            liked: true,
+            comment: "Second comment",
+            status: model.INTERACTION_STATUS.SENT,
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        ],
+      },
+    ],
+  });
+  const otherCharacterReply = model.appendUserReply(
+    otherCharacterData,
+    "moment-two-characters",
+    "character-two",
+    "Only for the second character.",
+    { id: "other-user-reply", now: 500 },
+  );
+  const firstInteraction = model.findThread(
+    otherCharacterReply.data,
+    "moment-two-characters",
+    "character-one",
+  ).interaction;
+  const secondInteraction = model.findThread(
+    otherCharacterReply.data,
+    "moment-two-characters",
+    "character-two",
+  ).interaction;
+  assert.equal(firstInteraction.replies.length, 0);
+  assert.equal(secondInteraction.replies.length, 2);
 }
 
 async function runTests() {
   testModelMigrationAndValidation();
   testReplyAppendAndErrors();
+  testCharacterReplyUpdatesAndRecovery();
   await testStorePersistenceAndQueue();
   console.log("Moments reply tests passed.");
 }

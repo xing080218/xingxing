@@ -14,6 +14,8 @@ const MOMENT_ID = "browser-reply-moment";
 const CHARACTER_ID = "browser-reply-character";
 const FIRST_REPLY = "First saved reply";
 const SECOND_REPLY = "Second saved reply";
+const FIRST_CHARACTER_REPLY = "第一条角色回复";
+const RETRY_CHARACTER_REPLY = "重试成功后的角色回复";
 
 const sleep = (milliseconds) =>
   new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -257,6 +259,9 @@ function buildInjectedScript() {
   localStorage.setItem("pocket-lab-lock-password-enabled", "false");
   sessionStorage.removeItem("pocket-lab-api-key");
   sessionStorage.removeItem("pocket-lab-connected");
+  globalThis.__momentsChatRequestCount = 0;
+  globalThis.__momentsChatRequests = [];
+  globalThis.__momentsChatShouldFail = false;
 
   globalThis.fetch = async (input, init = {}) => {
     const rawUrl =
@@ -266,6 +271,7 @@ function buildInjectedScript() {
           ? input.url
           : "";
     const url = new URL(rawUrl, location.href);
+
     if (url.pathname === "/api/health") {
       return new Response(JSON.stringify({
         ok: true,
@@ -276,6 +282,43 @@ function buildInjectedScript() {
         headers: { "Content-Type": "application/json; charset=utf-8" }
       });
     }
+
+    if (url.pathname === "/api/chat") {
+      let requestBody = {};
+      try {
+        requestBody = JSON.parse(String(init.body || "{}"));
+      } catch {
+        requestBody = {};
+      }
+      globalThis.__momentsChatRequestCount += 1;
+      globalThis.__momentsChatRequests.push(requestBody);
+      await new Promise((resolve) => setTimeout(resolve, 450));
+
+      if (globalThis.__momentsChatShouldFail) {
+        return new Response(JSON.stringify({
+          ok: false,
+          error: {
+            message: "模拟模型服务暂时不可用"
+          }
+        }), {
+          status: 503,
+          headers: { "Content-Type": "application/json; charset=utf-8" }
+        });
+      }
+
+      const content =
+        globalThis.__momentsChatRequestCount === 1
+          ? "<emotion>开心</emotion><speech>${FIRST_CHARACTER_REPLY}</speech><thought>这是隐藏心声</thought>"
+          : "<speech>${RETRY_CHARACTER_REPLY}</speech>";
+      return new Response(JSON.stringify({
+        ok: true,
+        content
+      }), {
+        status: 200,
+        headers: { "Content-Type": "application/json; charset=utf-8" }
+      });
+    }
+
     return nativeFetch(input, init);
   };
 })();
@@ -334,6 +377,32 @@ async function openMoments(cdp) {
     ))`,
     "character comment",
   );
+}
+
+async function openReplyComposer(cdp) {
+  await cdp.evaluate(
+    `document.querySelector(
+      '[data-moment-id="${MOMENT_ID}"] [data-moment-reply-toggle]'
+    ).click()`,
+  );
+  await waitForValue(
+    cdp,
+    `Boolean(document.querySelector('[data-moment-reply-input]'))`,
+    "reply composer",
+  );
+}
+
+async function sendReply(cdp, content) {
+  await cdp.evaluate(`
+    (() => {
+      const input = document.querySelector('[data-moment-reply-input]');
+      input.value = ${JSON.stringify(content)};
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      const submit = document.querySelector('[data-submit-moment-reply]');
+      submit.click();
+      submit.click();
+    })()
+  `);
 }
 
 async function captureScreenshot(cdp, fileName) {
@@ -453,7 +522,7 @@ async function run() {
       `Boolean(
         window.PocketLabStorage &&
         window.PocketLabMomentsReplyUI &&
-        window.PocketLabMomentsApp &&
+        window.PocketLabMomentsThreadService &&
         document.getElementById("bootstrap-status")?.classList.contains("is-hidden")
       )`,
       "phone initialization",
@@ -475,7 +544,7 @@ async function run() {
           isBlocked: false
         });
         await window.PocketLabStorage.saveAppData("moments.v1", {
-          version: 3,
+          version: 5,
           moments: [{
             id: ${JSON.stringify(MOMENT_ID)},
             content: "A Moment with a character comment.",
@@ -490,7 +559,8 @@ async function run() {
               status: "sent",
               error: null,
               createdAt: 1100,
-              updatedAt: 1100
+              updatedAt: 1100,
+              replies: []
             }]
           }]
         });
@@ -513,89 +583,91 @@ async function run() {
     await unlockApp(cdp);
     await openMoments(cdp);
 
-    await cdp.evaluate(
-      `document.querySelector(
-        '[data-moment-id="${MOMENT_ID}"] [data-moment-reply-toggle]'
-      ).click()`,
-    );
+    await openReplyComposer(cdp);
+    await sendReply(cdp, FIRST_REPLY);
     await waitForValue(
       cdp,
-      `Boolean(document.querySelector('[data-moment-reply-input]'))`,
-      "reply composer",
-    );
-    await cdp.evaluate(`
-      (() => {
-        const input = document.querySelector('[data-moment-reply-input]');
-        input.value = ${JSON.stringify(FIRST_REPLY)};
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-        window.__originalMomentSave = window.PocketLabStorage.saveAppData;
-        window.PocketLabStorage.saveAppData = async () => {
-          const error = new Error("Simulated browser storage quota");
-          error.name = "QuotaExceededError";
-          throw error;
-        };
-        document.querySelector('[data-submit-moment-reply]').click();
-      })()
-    `);
-    await waitForValue(
-      cdp,
-      `Boolean(document.querySelector(".moment-reply-error"))`,
-      "reply save failure",
-    );
-    const failedDraft = await cdp.evaluate(`
-      (() => {
-        const input = document.querySelector('[data-moment-reply-input]');
-        const submit = document.querySelector('[data-submit-moment-reply]');
-        return {
-          value: input?.value || "",
-          submitEnabled: Boolean(submit && !submit.disabled),
-          error: document.querySelector(".moment-reply-error")?.textContent || ""
-        };
-      })()
-    `);
-    assert.equal(failedDraft.value, FIRST_REPLY);
-    assert.equal(failedDraft.submitEnabled, true);
-    assert.match(failedDraft.error, /保存|存储|space|quota/iu);
-
-    await cdp.evaluate(`
-      window.PocketLabStorage.saveAppData = window.__originalMomentSave;
-      document.querySelector('[data-submit-moment-reply]').click();
-    `);
-    await waitForValue(
-      cdp,
-      `[...document.querySelectorAll(".moment-comment-reply")].some(
+      `[...document.querySelectorAll(".moment-comment-reply.is-user")].some(
         (row) => row.textContent.includes(${JSON.stringify(FIRST_REPLY)})
       )`,
-      "first saved reply",
-    );
-
-    await cdp.evaluate(
-      `document.querySelector(
-        '[data-moment-id="${MOMENT_ID}"] [data-moment-reply-toggle]'
-      ).click()`,
+      "first user reply saved",
     );
     await waitForValue(
       cdp,
-      `Boolean(document.querySelector('[data-moment-reply-input]'))`,
-      "second reply composer",
+      `Boolean(document.querySelector(".moment-thread-reply-pending"))`,
+      "character reply pending state",
     );
-    await cdp.evaluate(`
+    await waitForValue(
+      cdp,
+      `globalThis.__momentsChatRequestCount === 1`,
+      "one model request for double click",
+    );
+    await waitForValue(
+      cdp,
+      `[...document.querySelectorAll(".moment-comment-reply.is-character")].some(
+        (row) => row.textContent.includes(${JSON.stringify(FIRST_CHARACTER_REPLY)})
+      )`,
+      "first character reply",
+    );
+    assert.equal(
+      await cdp.evaluate(
+        `document.body.textContent.includes("<speech>") || document.body.textContent.includes("<thought>")`,
+      ),
+      false,
+      "XML tags leaked into the Moments UI.",
+    );
+
+    await cdp.evaluate(`globalThis.__momentsChatShouldFail = true`);
+    await openReplyComposer(cdp);
+    await sendReply(cdp, SECOND_REPLY);
+    await waitForValue(
+      cdp,
+      `[...document.querySelectorAll(".moment-comment-reply.is-user")].some(
+        (row) => row.textContent.includes(${JSON.stringify(SECOND_REPLY)})
+      )`,
+      "second user reply saved",
+    );
+    await waitForValue(
+      cdp,
+      `Boolean(document.querySelector(".moment-thread-reply-failure"))`,
+      "character reply failure",
+    );
+    const failure = await cdp.evaluate(`
       (() => {
-        const input = document.querySelector('[data-moment-reply-input]');
-        input.value = ${JSON.stringify(SECOND_REPLY)};
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-        const submit = document.querySelector('[data-submit-moment-reply]');
-        submit.click();
-        submit.click();
+        const box = document.querySelector(".moment-thread-reply-failure");
+        return {
+          text: box?.textContent || "",
+          hasRetry: Boolean(box?.querySelector("[data-retry-moment-thread-reply]"))
+        };
       })()
+    `);
+    assert.match(failure.text, /角色|回复|HTTP 503/iu);
+    assert.match(failure.text, /下一步|API|网络|重试/iu);
+    assert.equal(failure.hasRetry, true);
+    assert.equal(
+      await cdp.evaluate(`globalThis.__momentsChatRequestCount`),
+      2,
+      "The failed reply should produce exactly one request.",
+    );
+
+    await cdp.evaluate(`
+      globalThis.__momentsChatShouldFail = false;
+      document.querySelector("[data-retry-moment-thread-reply]").click();
     `);
     await waitForValue(
       cdp,
-      `[...document.querySelectorAll(".moment-comment-reply")].some(
-        (row) => row.textContent.includes(${JSON.stringify(SECOND_REPLY)})
-      )`,
-      "second saved reply",
+      `!document.querySelector(".moment-thread-reply-failure") &&
+       [...document.querySelectorAll(".moment-comment-reply.is-character")].some(
+         (row) => row.textContent.includes(${JSON.stringify(RETRY_CHARACTER_REPLY)})
+       )`,
+      "character reply after retry",
     );
+    assert.equal(
+      await cdp.evaluate(`globalThis.__momentsChatRequestCount`),
+      3,
+      "The retry should produce one additional request.",
+    );
+
     const mobileLayout = await cdp.evaluate(`
       (() => {
         const panel = document.getElementById("conversation-moments-panel");
@@ -635,8 +707,16 @@ async function run() {
     await openMoments(cdp);
     await waitForValue(
       cdp,
-      `[...document.querySelectorAll(".moment-comment-reply")].length === 2`,
-      "persisted replies after refresh",
+      `document.querySelectorAll(".moment-comment-reply.is-user").length === 2 &&
+       document.querySelectorAll(".moment-comment-reply.is-character").length === 2`,
+      "persisted user and character replies after refresh",
+    );
+    assert.equal(
+      await cdp.evaluate(
+        `Boolean(document.querySelector(".moment-thread-reply-failure"))`,
+      ),
+      false,
+      "A retried reply must not reappear as failed after refresh.",
     );
 
     const persisted = await cdp.evaluate(`
@@ -649,18 +729,40 @@ async function run() {
           version: data.version,
           replies: (interaction.replies || []).map((reply) => ({
             author: reply.author,
-            content: reply.content
+            content: reply.content,
+            status: reply.status,
+            replyToId: reply.replyToId
           }))
         };
       })()
     `);
-    assert.equal(persisted.version, 4);
+    assert.equal(persisted.version, 5);
+    assert.equal(persisted.replies.length, 4);
     assert.deepEqual(
-      persisted.replies.map((reply) => reply.content),
+      persisted.replies
+        .filter((reply) => reply.author === "user")
+        .map((reply) => reply.content),
       [FIRST_REPLY, SECOND_REPLY],
     );
+    assert.deepEqual(
+      persisted.replies
+        .filter((reply) => reply.author === "character")
+        .map((reply) => reply.status),
+      ["sent", "sent"],
+    );
     assert.ok(
-      persisted.replies.every((reply) => reply.author === "user"),
+      persisted.replies.every(
+        (reply) =>
+          reply.author !== "character" ||
+          persisted.replies.some(
+            (userReply) =>
+              userReply.author === "user" &&
+              userReply.content &&
+              userReply.status === "sent" &&
+              reply.replyToId,
+          ),
+      ),
+      "Character replies must keep their user reply reference.",
     );
 
     await setViewport(cdp, 1280, 900, false);
@@ -674,7 +776,7 @@ async function run() {
     `);
     assert.deepEqual(desktopLayout, {
       documentFits: true,
-      replyCount: 2,
+      replyCount: 4,
     });
     const desktopScreenshot = await captureScreenshot(
       cdp,

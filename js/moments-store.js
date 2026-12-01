@@ -202,9 +202,45 @@
         data: result.data,
         moment,
         reply: result.reply,
+        characterReply: result.characterReply,
         interaction:
           moment?.interactions.find(
             (interaction) => interaction.characterId === characterId,
+          ) || null,
+      };
+    });
+  }
+
+  function updateCharacterReply(
+    momentId,
+    characterId,
+    userReplyId,
+    changes,
+  ) {
+    return enqueue(async () => {
+      const data = await readStoredData();
+      const nextData = model.updateCharacterReply(
+        data,
+        momentId,
+        characterId,
+        userReplyId,
+        changes,
+      );
+      await writeStoredData(nextData);
+      const thread = model.findThread(
+        nextData,
+        momentId,
+        characterId,
+      );
+      return {
+        data: nextData,
+        moment: thread?.moment || null,
+        interaction: thread?.interaction || null,
+        reply:
+          thread?.interaction.replies.find(
+            (reply) =>
+              reply.author === model.REPLY_AUTHOR.CHARACTER &&
+              reply.replyToId === userReplyId,
           ) || null,
       };
     });
@@ -214,6 +250,17 @@
     return enqueue(async () => {
       const data = await readStoredData();
       const recovered = model.recoverInterruptedInteractions(data);
+      if (recovered.recovered) {
+        await writeStoredData(recovered.data);
+      }
+      return recovered;
+    });
+  }
+
+  function recoverInterruptedReplies() {
+    return enqueue(async () => {
+      const data = await readStoredData();
+      const recovered = model.recoverInterruptedReplies(data);
       if (recovered.recovered) {
         await writeStoredData(recovered.data);
       }
@@ -232,7 +279,9 @@
     addInteractions,
     updateInteraction,
     appendUserReply,
+    updateCharacterReply,
     recoverInterruptedInteractions,
+    recoverInterruptedReplies,
     waitForIdle,
   });
 })(window);

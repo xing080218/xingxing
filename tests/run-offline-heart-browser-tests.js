@@ -630,7 +630,12 @@ async function run() {
               [...control.querySelectorAll("button")].every(
                 (button) => button.getBoundingClientRect().height >= 32
               ),
-            labelsFit: control.scrollWidth <= control.clientWidth + 1
+            labelsFit: control.scrollWidth <= control.clientWidth + 1,
+            modeButtonCount:
+              control.querySelectorAll("[data-chat-mode]").length,
+            mode: control.querySelector("[data-chat-mode]")?.dataset.chatMode || "",
+            modeText:
+              control.querySelector("[data-chat-mode]")?.textContent.trim() || ""
           };
         })()
       `);
@@ -643,14 +648,22 @@ async function run() {
       assert.equal(headerModeLayout.withinHeader, true);
       assert.equal(headerModeLayout.touchTargets, true);
       assert.equal(headerModeLayout.labelsFit, true);
+      assert.equal(headerModeLayout.modeButtonCount, 1);
+      assert.equal(headerModeLayout.mode, "online");
+      assert.equal(headerModeLayout.modeText, "线上聊天");
     }
     await setBrowserViewport(cdp, 390, 844, true);
     await cdp.evaluate(
-      `document.querySelector('[data-chat-mode="offline"]').click()`,
+      `document.querySelector("#chat-mode-switch [data-chat-mode]").click()`,
     );
     await waitForValue(
       cdp,
-      `document.querySelector('[data-chat-mode="offline"]').getAttribute("aria-pressed") === "true"`,
+      `(() => {
+        const button = document.querySelector("#chat-mode-switch [data-chat-mode]");
+        return button.dataset.chatMode === "offline" &&
+          button.textContent.trim() === "线下聊天" &&
+          button.getAttribute("aria-pressed") === "true";
+      })()`,
       "切换到线下聊天",
     );
 
@@ -801,13 +814,17 @@ async function run() {
     await cdp.evaluate(`
       (() => {
         window.__offlineHeartTest.failNextHeart = true;
-        document.querySelector('[data-chat-mode="offline"]').click();
+        document.querySelector("#chat-mode-switch [data-chat-mode]").click();
         return true;
       })()
     `);
     await waitForValue(
       cdp,
-      `document.querySelector('[data-chat-mode="offline"]').getAttribute("aria-pressed") === "true"`,
+      `(() => {
+        const button = document.querySelector("#chat-mode-switch [data-chat-mode]");
+        return button.dataset.chatMode === "offline" &&
+          button.textContent.trim() === "线下聊天";
+      })()`,
       "失败分支切换到线下",
     );
     await cdp.evaluate(`
@@ -870,13 +887,17 @@ async function run() {
 
     await cdp.evaluate(`
       (() => {
-        document.querySelector('[data-chat-mode="online"]').click();
+        document.querySelector("#chat-mode-switch [data-chat-mode]").click();
         return true;
       })()
     `);
     await waitForValue(
       cdp,
-      `document.querySelector('[data-chat-mode="online"]').getAttribute("aria-pressed") === "true"`,
+      `(() => {
+        const button = document.querySelector("#chat-mode-switch [data-chat-mode]");
+        return button.dataset.chatMode === "online" &&
+          button.textContent.trim() === "线上聊天";
+      })()`,
       "切回线上聊天",
     );
     await cdp.evaluate(`

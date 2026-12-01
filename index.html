@@ -985,12 +985,16 @@
                     </div>
                   </div>
                   <div class="chat-header-actions chat-character-menu-shell">
-                    <div class="chat-mode-switch" id="chat-mode-switch" role="group" aria-label="聊天模式">
-                      <button class="chat-mode-option is-active" type="button" data-chat-mode="online" aria-pressed="true">
+                    <div class="chat-mode-switch" id="chat-mode-switch" aria-label="聊天模式">
+                      <button
+                        class="chat-mode-option is-active"
+                        type="button"
+                        data-chat-mode="online"
+                        aria-pressed="true"
+                        aria-label="当前为线上聊天，点击切换到线下聊天"
+                        title="当前为线上聊天，点击切换到线下聊天"
+                      >
                         线上聊天
-                      </button>
-                      <button class="chat-mode-option" type="button" data-chat-mode="offline" aria-pressed="false">
-                        线下聊天
                       </button>
                     </div>
                     <button

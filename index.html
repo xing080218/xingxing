@@ -264,7 +264,7 @@
     <div class="bootstrap-status" id="bootstrap-status" role="status" aria-live="polite">
       <strong id="bootstrap-title">正在打开濴星语</strong>
       <span id="bootstrap-message">页面已开始加载，正在检查本地服务。</span>
-          <span class="bootstrap-build" id="bootstrap-build">启动版本 20261130-11</span>
+      <span class="bootstrap-build" id="bootstrap-build">启动版本 20261201-01</span>
       <ol class="bootstrap-steps" aria-label="启动检查">
         <li class="bootstrap-step" data-bootstrap-step="page" data-state="ok">
           <span class="bootstrap-step-marker" aria-hidden="true">1</span>
@@ -984,20 +984,57 @@
                       ></button>
                     </div>
                   </div>
-                  <div class="chat-header-actions">
+                  <div class="chat-header-actions chat-character-menu-shell">
                     <button
-                      class="chat-header-action-button chat-block-button"
-                      id="block-character-button"
+                      class="chat-header-action-button chat-character-menu-button"
+                      id="character-actions-button"
                       type="button"
-                      aria-label="拉黑当前角色"
-                      aria-pressed="false"
-                      title="拉黑角色"
+                      aria-label="打开角色操作菜单"
+                      aria-haspopup="menu"
+                      aria-expanded="false"
+                      aria-controls="character-actions-menu"
+                      title="角色操作"
                     >
-                      <span data-icon="ban"></span>
+                      <span data-icon="ellipsis-vertical"></span>
                     </button>
-                    <button class="chat-header-action-button chat-edit-button" id="edit-character-button" type="button" aria-label="编辑当前角色" title="编辑角色">
-                      <span data-icon="pen-line"></span>
-                    </button>
+                    <div
+                      class="chat-character-menu is-hidden"
+                      id="character-actions-menu"
+                      role="menu"
+                      aria-label="角色操作"
+                      hidden
+                    >
+                      <button
+                        class="chat-character-menu-item"
+                        id="open-character-editor-page"
+                        type="button"
+                        role="menuitem"
+                      >
+                        <span class="chat-character-menu-icon" aria-hidden="true">
+                          <span data-icon="user-round"></span>
+                        </span>
+                        <span class="chat-character-menu-copy">
+                          <strong>编辑角色</strong>
+                          <small>名字、头像、人设与聊天设置</small>
+                        </span>
+                        <span class="chat-character-menu-chevron" data-icon="chevron-right" aria-hidden="true"></span>
+                      </button>
+                      <button
+                        class="chat-character-menu-item chat-character-menu-block"
+                        id="open-character-block-page"
+                        type="button"
+                        role="menuitem"
+                      >
+                        <span class="chat-character-menu-icon" aria-hidden="true">
+                          <span data-icon="ban"></span>
+                        </span>
+                        <span class="chat-character-menu-copy">
+                          <strong>角色拉黑</strong>
+                          <small id="character-block-menu-status">管理聊天与短信权限</small>
+                        </span>
+                        <span class="chat-character-menu-chevron" data-icon="chevron-right" aria-hidden="true"></span>
+                      </button>
+                    </div>
                   </div>
                   <div
                     class="chat-header-thought-panel"
@@ -1066,6 +1103,59 @@
                     <span id="chat-reply-label">正在回复</span>
                   </p>
                 </form>
+
+                <section
+                  class="chat-character-page is-hidden"
+                  id="character-block-page"
+                  aria-labelledby="character-block-page-title"
+                  aria-hidden="true"
+                >
+                  <header class="chat-character-page-header">
+                    <button
+                      class="back-button"
+                      id="character-block-back"
+                      type="button"
+                      aria-label="返回角色聊天"
+                    >
+                      <span data-icon="chevron-left"></span>
+                    </button>
+                    <div>
+                      <p class="eyebrow">CHARACTER ACCESS</p>
+                      <h2 id="character-block-page-title">角色拉黑</h2>
+                    </div>
+                  </header>
+
+                  <div class="chat-character-page-scroll">
+                    <section class="character-block-profile">
+                      <div class="chat-avatar character-block-avatar" id="character-block-avatar" aria-hidden="true"></div>
+                      <div class="character-block-profile-copy">
+                        <strong id="character-block-name">角色</strong>
+                        <span class="character-block-status" id="character-block-status">当前可正常聊天</span>
+                      </div>
+                    </section>
+
+                    <section class="character-block-info">
+                      <span class="character-block-info-icon" data-icon="shield-check" aria-hidden="true"></span>
+                      <div>
+                        <h3 id="character-block-info-title">拉黑后会发生什么</h3>
+                        <p id="character-block-info-copy">
+                          角色会停止正常回复，聊天记录会保留。首次拉黑后，对方仍可能通过短信发来一条道歉；解除拉黑后即可继续聊天。
+                        </p>
+                      </div>
+                    </section>
+
+                    <button
+                      class="character-block-action"
+                      id="confirm-character-block"
+                      type="button"
+                      aria-pressed="false"
+                    >
+                      <span data-icon="ban" aria-hidden="true"></span>
+                      <span id="confirm-character-block-label">拉黑这个角色</span>
+                    </button>
+                    <p class="character-block-footnote">拉黑状态只影响这个角色，也可以随时回到此页面解除。</p>
+                  </div>
+                </section>
 
               </section>
 
@@ -2331,7 +2421,7 @@
     <script src="/js/sms-app.js?v=20261128-02" defer></script>
     <script src="/js/appearance-store.js?v=20261128-02" defer></script>
     <script src="/js/backup.js?v=20261128-02" defer></script>
-    <script src="/bootstrap.js?v=20261130-11" defer></script>
+    <script src="/bootstrap.js?v=20261201-01" defer></script>
     <script src="/js/lock-password-store.js?v=20261128-02" defer></script>
     <script src="/js/lock-screen.js?v=20261128-02" defer></script>
     <script src="/js/beautify.js?v=20261128-02" defer></script>
@@ -2353,7 +2443,8 @@
     <script src="/js/app-transition.js?v=20261128-02" defer></script>
     <link rel="stylesheet" href="/chat-emotion.css?v=20261130-08" />
     <link rel="stylesheet" href="/chat-modes.css?v=20261130-09" />
-    <script src="/app.js?v=20261130-11" defer></script>
+    <link rel="stylesheet" href="/chat-character-actions.css?v=20261201-01" />
+    <script src="/app.js?v=20261201-01" defer></script>
     <noscript>
       <div class="bootstrap-status bootstrap-status-error">
         <strong>浏览器没有启用 JavaScript</strong>

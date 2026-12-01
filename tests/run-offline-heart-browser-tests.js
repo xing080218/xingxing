@@ -790,6 +790,24 @@ async function run() {
     );
     await waitForValue(
       cdp,
+      `document.getElementById("chat-online-page").hidden === false &&
+        document.getElementById("chat-offline-page").hidden === true`,
+      "Refresh defaults to the online chat page",
+    );
+    await cdp.evaluate(`
+      (() => {
+        document.querySelector("#chat-mode-switch [data-chat-mode]").click();
+        return true;
+      })()
+    `);
+    await waitForValue(
+      cdp,
+      `document.getElementById("chat-online-page").hidden === true &&
+        document.getElementById("chat-offline-page").hidden === false`,
+      "Only the offline chat page is visible",
+    );
+    await waitForValue(
+      cdp,
       `document.getElementById("chat-header-emotion-chip").textContent.trim() === "紧张"`,
       "刷新后情绪恢复",
     );
@@ -810,6 +828,19 @@ async function run() {
     assert.equal(restoredHeart.narrativeVisible, true);
     assert.equal(restoredHeart.panelHidden, false);
     assert.match(restoredHeart.thought, /担心你会离开/);
+
+    await cdp.evaluate(`
+      (() => {
+        document.querySelector("#chat-mode-switch [data-chat-mode]").click();
+        return true;
+      })()
+    `);
+    await waitForValue(
+      cdp,
+      `document.getElementById("chat-online-page").hidden === false &&
+        document.getElementById("chat-offline-page").hidden === true`,
+      "Switch back to the online chat page",
+    );
 
     await cdp.evaluate(`
       (() => {
@@ -927,7 +958,7 @@ async function run() {
     );
     const onlineResult = await cdp.evaluate(`
       (async () => {
-        const text = document.getElementById("chat-message-list").innerText;
+        const text = document.getElementById("chat-message-list-online").innerText;
         const messages = await window.PocketLabStorage.getMessages(
           "offline-role-a"
         );
@@ -961,6 +992,24 @@ async function run() {
       `document.querySelector(
         '#character-list [data-character-id="offline-role-b"]'
       ).click()`,
+    );
+    await waitForValue(
+      cdp,
+      `document.getElementById("chat-online-page").hidden === false &&
+        document.getElementById("chat-offline-page").hidden === true`,
+      "Role B opens on the online chat page",
+    );
+    await cdp.evaluate(`
+      (() => {
+        document.querySelector("#chat-mode-switch [data-chat-mode]").click();
+        return true;
+      })()
+    `);
+    await waitForValue(
+      cdp,
+      `document.getElementById("chat-online-page").hidden === true &&
+        document.getElementById("chat-offline-page").hidden === false`,
+      "Role B is shown on the offline chat page",
     );
     await waitForValue(
       cdp,

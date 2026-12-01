@@ -15,6 +15,8 @@ const icons = {
     '<path d="M11 17a4 4 0 0 1-8 0V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2Z"/><path d="M17 17a4 4 0 0 1-8 0V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2Z"/><path d="M17 17a4 4 0 0 0 8 0V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2"/>',
   sparkles:
     '<path d="m12 3-1.9 5.1a2 2 0 0 1-1.2 1.2L4 11l4.9 1.7a2 2 0 0 1 1.2 1.2L12 19l1.9-5.1a2 2 0 0 1 1.2-1.2L20 11l-4.9-1.7a2 2 0 0 1-1.2-1.2Z"/><path d="M5 3v4"/><path d="M19 17v4"/><path d="M3 5h4"/><path d="M17 19h4"/>',
+  star:
+    '<path d="m12 2.8 2.8 5.67 6.26.91-4.53 4.42 1.07 6.24L12 17.1l-5.6 2.94 1.07-6.24-4.53-4.42 6.26-.91Z" fill="currentColor" stroke="none"/>',
   'chevron-up': '<path d="m18 15-6-6-6 6"/>',
   'lock-keyhole':
     '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/><circle cx="12" cy="16" r="1"/>',
@@ -351,10 +353,7 @@ function cacheElements() {
     "chat-block-notice",
     "chat-input",
     "send-chat",
-    "chat-pending-actions",
-    "pending-reply-count",
     "reply-pending-batch",
-    "batch-reply-label",
     "chat-reply-status",
     "chat-reply-label",
     "chat-back",
@@ -2426,19 +2425,23 @@ function updateBatchControls() {
   const hasCharacter = Boolean(
     state.activeCharacterId && state.character?.id,
   );
+  const button = elements["reply-pending-batch"];
+  if (!button) return;
 
-  elements["chat-pending-actions"].classList.toggle("is-hidden", !hasPending);
-  elements["pending-reply-count"].textContent = `${pendingMessages.length} 条消息待总结`;
-  elements["reply-pending-batch"].disabled =
+  button.classList.toggle("is-hidden", !hasPending);
+  button.disabled =
     isChatInteractionLocked() ||
     isCurrentCharacterBlocked() ||
     !hasCharacter ||
     !state.connected;
-  elements["batch-reply-label"].textContent = state.isReplying
+  const label = state.isReplying
     ? "正在总结并回复"
     : hasFailedGroup
       ? "重新总结并回复"
       : "总结并回复";
+  button.setAttribute("aria-label", label);
+  button.title = label;
+  button.setAttribute("aria-busy", String(state.isReplying));
 }
 
 function updateChatModeControls() {
@@ -2470,7 +2473,7 @@ function handleChatModeSwitch(event) {
   if (!target || !elements["chat-mode-switch"].contains(target)) return;
   if (isChatInteractionLocked()) return;
   if (getPendingMessages().length) {
-    showToast("先总结并回复当前消息，再切换聊天模式。");
+    showToast("请先点击发送箭头右侧的星星按钮，再切换聊天模式。");
     return;
   }
 
@@ -3898,7 +3901,7 @@ function handleChatSubmit(event) {
   const nextBatchIndex = pendingMessages.length + 1;
 
   if (nextBatchIndex > chatBatchLimits.maxMessages) {
-    showToast(`这一组最多 ${chatBatchLimits.maxMessages} 条，请先点击“总结并回复”。`);
+    showToast(`这一组最多 ${chatBatchLimits.maxMessages} 条，请先点击发送箭头右侧的星星按钮。`);
     return;
   }
 
@@ -3926,7 +3929,7 @@ function handleChatSubmit(event) {
     window.PocketLabChatSummary.buildPrompt([...pendingMessages, message]).length >
       chatBatchLimits.maxPromptCharacters
   ) {
-    showToast("这一组消息总字数过长，请先点击“总结并回复”。");
+    showToast("这一组消息总字数过长，请先点击发送箭头右侧的星星按钮。");
     return;
   }
 
@@ -4387,7 +4390,7 @@ async function requestSummaryReply(messages, config) {
           failure = {
             title: "模型没有返回线下叙事",
             message: "流式请求已经完成，但没有可显示的线下叙事文字。",
-            nextStep: "点击“重新总结并回复”；如果连续出现，请确认模型支持流式输出。",
+            nextStep: "点击发送箭头右侧的星星按钮重试；如果连续出现，请确认模型支持流式输出。",
             status: 0,
           };
         } else {
@@ -4410,7 +4413,7 @@ async function requestSummaryReply(messages, config) {
             message:
               "流式请求已经完成，但 <speech> 标签里没有可显示的文字。",
             nextStep:
-              "点击“重新总结并回复”；如果连续出现，请确认模型支持流式输出并能按 XML 格式返回。",
+              "点击发送箭头右侧的星星按钮重试；如果连续出现，请确认模型支持流式输出并能按 XML 格式返回。",
             status: 0,
           };
         } else {

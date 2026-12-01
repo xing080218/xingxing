@@ -2403,55 +2403,45 @@ svg {
   font-size: 10px;
 }
 
-.chat-pending-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  min-height: 28px;
-  margin-bottom: 7px;
-}
-
-.pending-reply-count {
-  flex: 0 0 auto;
-  color: #7b6c56;
-  font-size: 8px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
 .summary-reply-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-height: 28px;
-  padding: 5px 9px;
-  border: 0;
-  border-radius: 8px;
-  color: #f7fffb;
-  background: var(--jade-deep);
-  box-shadow: 0 5px 12px rgba(18, 83, 67, 0.16);
-  font-size: 8px;
-  font-weight: 800;
-  white-space: nowrap;
+  display: grid;
+  place-items: center;
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 1px solid rgba(184, 117, 19, 0.18);
+  border-radius: 13px;
+  color: var(--amber);
+  background: #fff3c9;
+  box-shadow: 0 7px 16px rgba(145, 100, 30, 0.14);
   cursor: pointer;
+  transition:
+    background 150ms ease,
+    box-shadow 150ms ease,
+    transform 150ms ease;
 }
 
 .summary-reply-button svg {
-  width: 13px;
-  height: 13px;
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+  stroke: none;
 }
 
 .summary-reply-button:hover:not(:disabled) {
-  background: #0d493a;
+  background: #ffe8a5;
+  box-shadow: 0 9px 18px rgba(145, 100, 30, 0.18);
+  transform: translateY(-1px);
 }
 
 .summary-reply-button:disabled {
   color: #a7aaa3;
   background: #e4e0d7;
+  border-color: transparent;
   box-shadow: none;
   cursor: wait;
+  transform: none;
 }
 
 .chat-input-row {
@@ -2461,7 +2451,8 @@ svg {
 }
 
 .chat-input-row textarea {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
   min-height: 42px;
   max-height: 104px;
   padding: 11px 12px;
@@ -3896,13 +3887,9 @@ svg {
   }
 
   .summary-reply-button {
-    min-height: 38px;
-    padding: 7px 10px;
-    font-size: 11px;
-  }
-
-  .pending-reply-count {
-    font-size: 10px;
+    flex-basis: 48px;
+    width: 48px;
+    height: 48px;
   }
 
   .chat-input-row textarea {

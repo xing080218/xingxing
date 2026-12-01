@@ -264,7 +264,7 @@
     <div class="bootstrap-status" id="bootstrap-status" role="status" aria-live="polite">
       <strong id="bootstrap-title">正在打开濴星语</strong>
       <span id="bootstrap-message">页面已开始加载，正在检查本地服务。</span>
-      <span class="bootstrap-build" id="bootstrap-build">启动版本 20261201-02</span>
+      <span class="bootstrap-build" id="bootstrap-build">启动版本 20261201-03</span>
       <ol class="bootstrap-steps" aria-label="启动检查">
         <li class="bootstrap-step" data-bootstrap-step="page" data-state="ok">
           <span class="bootstrap-step-marker" aria-hidden="true">1</span>
@@ -1093,13 +1093,6 @@
                       线下聊天
                     </button>
                   </div>
-                  <div class="chat-pending-actions is-hidden" id="chat-pending-actions" aria-live="polite">
-                    <span class="pending-reply-count" id="pending-reply-count">0 条消息待总结</span>
-                    <button class="summary-reply-button" id="reply-pending-batch" type="button">
-                      <span data-icon="messages-square"></span>
-                      <span id="batch-reply-label">总结并回复</span>
-                    </button>
-                  </div>
                   <div class="chat-input-row">
                     <textarea
                       id="chat-input"
@@ -1111,6 +1104,15 @@
                     ></textarea>
                     <button class="chat-send" id="send-chat" type="submit" aria-label="发送消息">
                       <span data-icon="arrow-up"></span>
+                    </button>
+                    <button
+                      class="summary-reply-button is-hidden"
+                      id="reply-pending-batch"
+                      type="button"
+                      aria-label="总结并回复"
+                      title="总结并回复"
+                    >
+                      <span data-icon="star" aria-hidden="true"></span>
                     </button>
                   </div>
                   <p class="chat-reply-status is-hidden" id="chat-reply-status" role="status">
@@ -2507,7 +2509,7 @@
     <script src="/js/sms-app.js?v=20261128-02" defer></script>
     <script src="/js/appearance-store.js?v=20261128-02" defer></script>
     <script src="/js/backup.js?v=20261128-02" defer></script>
-    <script src="/bootstrap.js?v=20261201-02" defer></script>
+    <script src="/bootstrap.js?v=20261201-03" defer></script>
     <script src="/js/lock-password-store.js?v=20261128-02" defer></script>
     <script src="/js/lock-screen.js?v=20261128-02" defer></script>
     <script src="/js/beautify.js?v=20261128-02" defer></script>
@@ -2518,8 +2520,8 @@
     <script src="/js/world-book-app.js?v=20261128-02" defer></script>
     <script src="/js/memory-app.js?v=20261129-02" defer></script>
     <script src="/js/chat-list-model.js?v=20261128-02" defer></script>
-    <script src="/js/chat-history-search-model.js?v=20261201-02" defer></script>
-    <script src="/js/chat-history-search-app.js?v=20261201-02" defer></script>
+    <script src="/js/chat-history-search-model.js?v=20261201-03" defer></script>
+    <script src="/js/chat-history-search-app.js?v=20261201-03" defer></script>
     <script src="/js/group-chat-editor.js?v=20261128-02" defer></script>
     <script src="/js/moments-model.js?v=20261128-02" defer></script>
     <script src="/js/moments-store.js?v=20261128-02" defer></script>
@@ -2531,9 +2533,9 @@
     <script src="/js/app-transition.js?v=20261128-02" defer></script>
     <link rel="stylesheet" href="/chat-emotion.css?v=20261130-08" />
     <link rel="stylesheet" href="/chat-modes.css?v=20261130-09" />
-    <link rel="stylesheet" href="/chat-character-actions.css?v=20261201-02" />
-    <link rel="stylesheet" href="/chat-history-search.css?v=20261201-02" />
-    <script src="/app.js?v=20261201-02" defer></script>
+    <link rel="stylesheet" href="/chat-character-actions.css?v=20261201-03" />
+    <link rel="stylesheet" href="/chat-history-search.css?v=20261201-03" />
+    <script src="/app.js?v=20261201-03" defer></script>
     <noscript>
       <div class="bootstrap-status bootstrap-status-error">
         <strong>浏览器没有启用 JavaScript</strong>

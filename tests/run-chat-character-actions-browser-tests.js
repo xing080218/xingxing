@@ -235,7 +235,49 @@ function buildInjectedScript() {
   return `
 (() => {
   const nativeFetch = globalThis.fetch.bind(globalThis);
+  localStorage.setItem("pocket-lab-api-url", "https://placeholder.example/v1");
+  localStorage.setItem("pocket-lab-api-key", "placeholder-api-key");
+  localStorage.setItem("pocket-lab-model-name", "placeholder-model");
+  localStorage.setItem("pocket-lab-connected", "true");
   localStorage.setItem("pocket-lab-lock-password-enabled", "false");
+  const testState = {
+    mode: "gated",
+    releaseStream: null,
+    requestCount: 0,
+    successCount: 0,
+    failureCount: 0
+  };
+  const streamGate = new Promise((resolve) => {
+    testState.releaseStream = resolve;
+  });
+  window.__summaryStarTest = testState;
+
+  const jsonResponse = (payload, status) =>
+    new Response(JSON.stringify(payload), {
+      status: status || 200,
+      headers: { "Content-Type": "application/json; charset=utf-8" }
+    });
+
+  const sseResponse = (frames) => {
+    const encoder = new TextEncoder();
+    const body = new ReadableStream({
+      async start(controller) {
+        for (const frame of frames) {
+          controller.enqueue(encoder.encode(frame));
+          await new Promise((resolve) => setTimeout(resolve, 12));
+        }
+        controller.close();
+      }
+    });
+    return new Response(body, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-store"
+      }
+    });
+  };
+
   globalThis.fetch = async (input, init) => {
     const url = new URL(
       typeof input === "string" ? input : input.url,
@@ -244,11 +286,45 @@ function buildInjectedScript() {
     if (url.pathname === "/api/health") {
       return new Response(JSON.stringify({
         ok: true,
-        build: "20261201-02",
+        build: "20261201-03",
         service: "character-actions-browser-test"
       }), {
         status: 200,
         headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.pathname === "/api/chat-stream") {
+      testState.requestCount += 1;
+      const mode = testState.mode;
+      if (mode === "failure") {
+        testState.failureCount += 1;
+        testState.mode = "success";
+        return jsonResponse({
+          error: {
+            title: "测试用流式回复失败",
+            message: "模拟模型服务暂时不可用。",
+            nextStep: "保留消息并点击星星按钮重试。"
+          }
+        }, 503);
+      }
+      if (mode === "gated") {
+        await streamGate;
+      }
+      testState.successCount += 1;
+      testState.mode = "success";
+      const replyText =
+        "<emotion>开心</emotion><speech>收到啦。\\n第二句也收到。</speech>" +
+        "<thought>这是用于星星按钮回归测试的心声。</thought>";
+      return sseResponse([
+        "data: " + JSON.stringify({ type: "delta", text: replyText }) + "\\n\\n",
+        'data: {"type":"done"}\\n\\n'
+      ]);
+    }
+    if (url.pathname === "/api/chat") {
+      return jsonResponse({
+        ok: true,
+        reply: "抱歉，刚才让你不舒服了。",
+        status: 200
       });
     }
     return nativeFetch(input, init);
@@ -296,6 +372,22 @@ async function openCharacterChat(cdp, characterId) {
         (transform === "none" || transform === "matrix(1, 0, 0, 1, 0, 0)");
     })()`,
     "character chat",
+  );
+}
+
+async function sendPendingChatMessage(cdp, content) {
+  await cdp.evaluate(`
+    (() => {
+      const input = document.getElementById("chat-input");
+      input.value = ${JSON.stringify(content)};
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      document.getElementById("chat-form").requestSubmit();
+    })()
+  `);
+  await waitForValue(
+    cdp,
+    `!document.getElementById("reply-pending-batch").classList.contains("is-hidden")`,
+    "summary star visibility",
   );
 }
 
@@ -417,6 +509,199 @@ async function run() {
     `);
     assert.ok(characterId);
     await openCharacterChat(cdp, characterId);
+
+    const initialSummaryControls = await cdp.evaluate(`
+      (() => {
+        const button = document.getElementById("reply-pending-batch");
+        return {
+          hidden: button.classList.contains("is-hidden"),
+          visibleText: button.textContent.trim(),
+          hasSvg: Boolean(button.querySelector("svg")),
+          legacyCount: Boolean(document.getElementById("pending-reply-count")),
+          legacyActions: Boolean(document.getElementById("chat-pending-actions"))
+        };
+      })()
+    `);
+    assert.deepEqual(initialSummaryControls, {
+      hidden: true,
+      visibleText: "",
+      hasSvg: true,
+      legacyCount: false,
+      legacyActions: false,
+    });
+
+    await sendPendingChatMessage(cdp, "第一条回归消息");
+    const firstStarState = await cdp.evaluate(`
+      (() => {
+        const button = document.getElementById("reply-pending-batch");
+        const send = document.getElementById("send-chat");
+        const buttonRect = button.getBoundingClientRect();
+        const sendRect = send.getBoundingClientRect();
+        return {
+          hidden: button.classList.contains("is-hidden"),
+          disabled: button.disabled,
+          visibleText: button.textContent.trim(),
+          hasSvg: Boolean(button.querySelector("svg")),
+          rightOfSend: buttonRect.left >= sendRect.right - 1,
+          ariaLabel: button.getAttribute("aria-label")
+        };
+      })()
+    `);
+    assert.deepEqual(firstStarState, {
+      hidden: false,
+      disabled: false,
+      visibleText: "",
+      hasSvg: true,
+      rightOfSend: true,
+      ariaLabel: "总结并回复",
+    });
+
+    for (const [width, height, mobile] of [
+      [1280, 900, false],
+      [390, 844, true],
+      [320, 568, true],
+    ]) {
+      await setViewport(cdp, width, height, mobile);
+      const starLayout = await cdp.evaluate(`
+        (() => {
+          const button = document.getElementById("reply-pending-batch");
+          const send = document.getElementById("send-chat");
+          const row = document.querySelector(".chat-input-row");
+          const buttonRect = button.getBoundingClientRect();
+          const sendRect = send.getBoundingClientRect();
+          const rowRect = row.getBoundingClientRect();
+          return {
+            viewportWidth: window.innerWidth,
+            documentWidth: document.documentElement.scrollWidth,
+            rightOfSend: buttonRect.left >= sendRect.right - 1,
+            withinRow:
+              buttonRect.left >= rowRect.left - 1 &&
+              buttonRect.right <= rowRect.right + 1
+          };
+        })()
+      `);
+      assert.equal(starLayout.viewportWidth, width);
+      assert.ok(starLayout.documentWidth <= width + 1);
+      assert.equal(starLayout.rightOfSend, true);
+      assert.equal(starLayout.withinRow, true);
+    }
+
+    await setViewport(cdp, 390, 844);
+    await cdp.evaluate(
+      `document.getElementById("reply-pending-batch").click()`,
+    );
+    await waitForValue(
+      cdp,
+      `document.getElementById("chat-reply-status") &&
+        !document.getElementById("chat-reply-status").classList.contains("is-hidden") &&
+        window.__summaryStarTest.requestCount === 1`,
+      "gated streaming reply",
+    );
+    const replyingStarState = await cdp.evaluate(`
+      (() => {
+        const button = document.getElementById("reply-pending-batch");
+        button.click();
+        button.click();
+        return {
+          disabled: button.disabled,
+          ariaBusy: button.getAttribute("aria-busy"),
+          ariaLabel: button.getAttribute("aria-label"),
+          requestCount: window.__summaryStarTest.requestCount
+        };
+      })()
+    `);
+    assert.deepEqual(replyingStarState, {
+      disabled: true,
+      ariaBusy: "true",
+      ariaLabel: "正在总结并回复",
+      requestCount: 1,
+    });
+
+    await cdp.evaluate(`window.__summaryStarTest.releaseStream()`);
+    await waitForValue(
+      cdp,
+      `(!document.getElementById("chat-reply-status") ||
+        document.getElementById("chat-reply-status").classList.contains("is-hidden")) &&
+        !document.getElementById("character-actions-button").disabled`,
+      "streaming reply completion",
+      30000,
+    );
+    const firstReplyResult = await cdp.evaluate(`
+      (() => ({
+        starHidden:
+          document.getElementById("reply-pending-batch").classList.contains("is-hidden"),
+        requestCount: window.__summaryStarTest.requestCount,
+        successCount: window.__summaryStarTest.successCount,
+        assistantMessages:
+          document.querySelectorAll(".message-row-assistant").length
+      }))()
+    `);
+    assert.equal(firstReplyResult.starHidden, true);
+    assert.equal(firstReplyResult.requestCount, 1);
+    assert.equal(firstReplyResult.successCount, 1);
+    assert.ok(firstReplyResult.assistantMessages >= 1);
+
+    await cdp.evaluate(`
+      (() => {
+        window.__summaryStarTest.mode = "failure";
+      })()
+    `);
+    await sendPendingChatMessage(cdp, "这条消息用于验证失败重试");
+    await cdp.evaluate(
+      `document.getElementById("reply-pending-batch").click()`,
+    );
+    await waitForValue(
+      cdp,
+      `window.__summaryStarTest.failureCount === 1 &&
+        !document.getElementById("reply-pending-batch").disabled &&
+        document.getElementById("reply-pending-batch").getAttribute("aria-label") ===
+          "重新总结并回复" &&
+        Boolean(document.querySelector(".retry-button"))`,
+      "summary reply failure state",
+      30000,
+    );
+    const failedStarState = await cdp.evaluate(`
+      (() => ({
+        hidden:
+          document.getElementById("reply-pending-batch").classList.contains("is-hidden"),
+        disabled: document.getElementById("reply-pending-batch").disabled,
+        userMessagePresent: [...document.querySelectorAll(".message-row-user")]
+          .some((node) => node.textContent.includes("失败重试")),
+        retryVisible: Boolean(document.querySelector(".retry-button")),
+        requestCount: window.__summaryStarTest.requestCount
+      }))()
+    `);
+    assert.deepEqual(failedStarState, {
+      hidden: false,
+      disabled: false,
+      userMessagePresent: true,
+      retryVisible: true,
+      requestCount: 2,
+    });
+
+    await cdp.evaluate(
+      `document.getElementById("reply-pending-batch").click()`,
+    );
+    await waitForValue(
+      cdp,
+      `window.__summaryStarTest.successCount === 2 &&
+        document.getElementById("reply-pending-batch").classList.contains("is-hidden") &&
+        !document.getElementById("character-actions-button").disabled`,
+      "summary reply retry completion",
+      30000,
+    );
+    const retryResult = await cdp.evaluate(`
+      (() => ({
+        requestCount: window.__summaryStarTest.requestCount,
+        successCount: window.__summaryStarTest.successCount,
+        failureCount: window.__summaryStarTest.failureCount
+      }))()
+    `);
+    assert.deepEqual(retryResult, {
+      requestCount: 3,
+      successCount: 2,
+      failureCount: 1,
+    });
 
     const legacyButtons = await cdp.evaluate(`
       (() => ({

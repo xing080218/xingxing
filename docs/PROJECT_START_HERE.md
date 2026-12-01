@@ -199,14 +199,15 @@
 - `js/chat-stream-reveal.js`：把主聊流式 speech 按稳定节奏排入待显示气泡，标签内容不进入界面。
 - `js/chat-list-model.js`：人物列表的最新消息选择、单行预览、相对时间和按最近聊天排序。
 - `js/conversation-tabs.js`：对话 App 底部“对话 / 朋友圈”分组、键盘切换、标题与入口显隐。
-- `js/moments-model.js`：朋友圈文字与照片数量校验、Unicode 字数、图片编号规范化、排序和 `moments.v1` 数据迁移。
-- `js/moments-store.js`：通过 IndexedDB `appData` 稳定编号串行读取、发布、照片 Blob 写入和等待写入。
+- `js/moments-model.js`：朋友圈文字、照片和角色评论回复校验，Unicode 字数、图片编号规范化、排序和 `moments.v1` 数据迁移。
+- `js/moments-store.js`：通过 IndexedDB `appData` 稳定编号串行读取、发布、回复保存、照片 Blob 写入和等待写入。
 - `js/moments-photo-ui.js`：朋友圈照片选择、压缩预览、移除、懒加载、响应式网格和丢失占位。
 - `js/moments-reaction-client.js`：角色朋友圈点赞评论的请求组装、照片数量上下文、响应解析和互动失败原因。
 - `js/moments-reaction-service.js`：遍历现有角色、限制互动并发、部分失败隔离、中断恢复和单角色重试编排。
-- `js/moments-app.js`：朋友圈列表、发布弹窗、角色点赞评论展示、失败重试和页面交互。
+- `js/moments-reply-ui.js`：角色评论下的用户回复线程、草稿、提交防重复和保存失败提示。
+- `js/moments-app.js`：朋友圈列表、发布弹窗、角色点赞评论、用户回复展示、失败重试和页面交互。
 - `conversation-tabs.css`：对话 App 底部分组栏与分组入口的响应式样式。
-- `moments.css`：朋友圈列表、发布弹窗、空状态和错误状态样式。
+- `moments.css`：朋友圈列表、发布弹窗、角色评论回复线程、空状态和错误状态样式。
 - `app.js`：页面状态与交互编排、聊天生成流程和连接测试，是已知的超长混合文件。
 - `server.js`：本机网页入口、静态文件服务和 API 转发。
 - `server.ps1`：PowerShell 版本机 API 转发入口。
@@ -248,7 +249,7 @@
 - 美化设置保存在 `appData` 的 `beautify.settings.v1`；全局背景、锁屏背景、聊天背景分别只引用 `beautify-home-wallpaper`、`beautify-lock-wallpaper`、`beautify-chat-wallpaper` 三个 Blob 图片 ID，不把图片内容写入设置记录。
 - 主屏幕与 Dock 排列保存在 `appData` 的 `home-screen.layout.v1`。版本 4 使用固定四列的 `homeSlots` 稀疏数组保存主屏幕位置，`null` 代表空位，并用 `dockOrder` 保存 Dock；主屏幕固定 16 格，不能增减或滚动。旧版 12 格、20 格布局、`order`、`homeOrder` 与 `dockOrder` 自动迁移：前 16 格保留原位置，旧第五排等超出范围的 App 依原顺序补进第一个空位，忽略未知和重复编号。
 - 双向短信和道歉短信保存在 `appData` 的 `sms.v1`，记录保存稳定 `id`、`characterId`、`role`、`kind`、`replyToId`、内容、时间、状态、错误和已读时间，不复制角色或世界书正文。
-- 朋友圈保存在 `appData` 的 `moments.v1`，当前数据版本为 `3`；每条动态保存稳定 `id`、正文、`imageIds`、时间与 `interactions`，照片 Blob 只保存在 `images` 并由稳定编号引用。每个角色互动保存稳定 `characterId`、生成时的角色名、点赞状态、评论、`pending/sent/failed` 状态、错误、创建时间和更新时间，同一动态同一角色最多一条互动；旧版动态迁移时补齐空图片编号和互动数组。
+- 朋友圈保存在 `appData` 的 `moments.v1`，当前数据版本为 `4`；每条动态保存稳定 `id`、正文、`imageIds`、时间与 `interactions`，照片 Blob 只保存在 `images` 并由稳定编号引用。每个角色互动保存稳定 `characterId`、生成时的角色名、点赞状态、评论、用户回复、`pending/sent/failed` 状态、错误、创建时间和更新时间，同一动态同一角色最多一条互动；旧版动态迁移时补齐空图片编号、互动和回复数组。
 - 朋友圈最多保存 `9` 张照片，发布前按最长边 `1800px`、质量 `0.84` 压缩为图片 Blob；纯照片动态可以没有正文。照片缺失或读取失败时显示占位，不删除动态；发布保存失败时必须保留已输入文字和照片预览，并清理本次未关联的图片 Blob。
 - 普通短信中，用户记录使用 `role=user`、`kind=message`，角色记录使用 `role=assistant`、`kind=message` 并通过 `replyToId` 关联用户短信；旧记录没有角色字段时按角色道歉短信兼容。
 - 同一 `blockEventId` 最多生成一条道歉短信；角色改为拉黑时才产生新事件，重复保存拉黑不得重复生成。任一类角色短信失败重试都只更新原记录。加载时遗留的 `sending` 记录统一恢复为 `failed`，保留给用户手动重试。
@@ -375,6 +376,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\provider-timeout
 - 发布朋友圈和角色互动是两个阶段：先等待动态保存成功并立即显示，再异步让现有角色点赞和评论；任何模型请求失败都不能回滚或删除动态。
 - 每个现有角色独立生成一次互动，请求只携带该角色自己的世界书、所选本人资料、最近聊天和“动态包含 N 张照片”的数量；不得发送照片 Blob、图片编号或 Base64。同一动态与同一角色按稳定编号去重，部分失败不能覆盖其他角色的成功结果。
 - 互动成功后保存点赞、评论和 `sent` 状态；失败后保存真实原因、下一步检查和 `failed` 状态，并在该角色互动区域提供单项重试。刷新时遗留的 `pending` 改为可重试失败，不允许永久卡在生成中。
+- 每条角色评论下可以保存用户回复；回复只写入本机 `moments.v1`，不额外调用模型。单条回复最多 `600` 个 Unicode 字符，内容用 `textContent` 渲染，保存期间禁止重复提交，失败时保留草稿并显示原因与下一步检查。
 - 备份导出和导入前必须同时等待朋友圈写入队列与角色互动队列空闲，避免刚发布的动态或刚生成的评论被漏掉。
 
 ### 主屏幕拖动与比例

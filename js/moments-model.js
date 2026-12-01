@@ -12,14 +12,19 @@
   }
 })(typeof globalThis !== "undefined" ? globalThis : this, () => {
   const APP_DATA_ID = "moments.v1";
-  const VERSION = 3;
+  const VERSION = 4;
   const MAX_CONTENT_LENGTH = 2000;
   const MAX_IMAGE_COUNT = 9;
   const MAX_COMMENT_LENGTH = 600;
+  const MAX_REPLY_LENGTH = 600;
   const INTERACTION_STATUS = Object.freeze({
     PENDING: "pending",
     SENT: "sent",
     FAILED: "failed",
+  });
+  const REPLY_AUTHOR = Object.freeze({
+    USER: "user",
+    CHARACTER: "character",
   });
 
   let fallbackIdSequence = 0;
@@ -144,6 +149,73 @@
       .join("");
   }
 
+  function validateReply(value) {
+    if (typeof value !== "string") {
+      return {
+        ok: false,
+        error: "请写一点回复内容。",
+        value: "",
+      };
+    }
+
+    const normalized = value.replace(/\r\n?/gu, "\n").trim();
+    const characters = Array.from(normalized);
+    if (!characters.length) {
+      return {
+        ok: false,
+        error: "请写一点回复内容。",
+        value: "",
+      };
+    }
+    if (characters.length > MAX_REPLY_LENGTH) {
+      return {
+        ok: false,
+        error: `回复不能超过 ${MAX_REPLY_LENGTH} 个字符。`,
+        value: characters.slice(0, MAX_REPLY_LENGTH).join(""),
+      };
+    }
+
+    return {
+      ok: true,
+      error: "",
+      value: normalized,
+    };
+  }
+
+  function normalizeReply(value, now = Date.now()) {
+    const source = value && typeof value === "object" ? value : {};
+    return {
+      id: normalizeStableId(source.id),
+      author:
+        source.author === REPLY_AUTHOR.CHARACTER
+          ? REPLY_AUTHOR.CHARACTER
+          : REPLY_AUTHOR.USER,
+      content: normalizeComment(source.content),
+      createdAt: normalizeTimestamp(source.createdAt, now),
+      updatedAt: normalizeTimestamp(source.updatedAt, now),
+    };
+  }
+
+  function normalizeReplies(value, now = Date.now()) {
+    const byId = new Map();
+    (Array.isArray(value) ? value : []).forEach((record, index) => {
+      const reply = normalizeReply(record, now);
+      if (!reply.id || !reply.content) return;
+      const existing = byId.get(reply.id);
+      if (!existing || reply.updatedAt >= existing.reply.updatedAt) {
+        byId.set(reply.id, { reply, index });
+      }
+    });
+    return [...byId.values()]
+      .sort(
+        (left, right) =>
+          left.reply.createdAt - right.reply.createdAt ||
+          left.reply.updatedAt - right.reply.updatedAt ||
+          left.index - right.index,
+      )
+      .map((entry) => entry.reply);
+  }
+
   function normalizeInteractionStatus(value) {
     return Object.values(INTERACTION_STATUS).includes(value)
       ? value
@@ -179,6 +251,7 @@
       comment: normalizeComment(source.comment),
       status: normalizeInteractionStatus(source.status),
       error: normalizeInteractionError(source.error),
+      replies: normalizeReplies(source.replies, now),
       createdAt: normalizeTimestamp(source.createdAt, now),
       updatedAt: normalizeTimestamp(source.updatedAt, now),
     };
@@ -268,6 +341,35 @@
     }
     fallbackIdSequence += 1;
     return `moment-photo-${Date.now()}-${fallbackIdSequence}`;
+  }
+
+  function createReplyId(now) {
+    if (
+      typeof crypto !== "undefined" &&
+      typeof crypto.randomUUID === "function"
+    ) {
+      return `moment-reply-${crypto.randomUUID()}`;
+    }
+    fallbackIdSequence += 1;
+    return `moment-reply-${now}-${fallbackIdSequence}`;
+  }
+
+  function createReply(value, options = {}) {
+    const validation = validateReply(value);
+    if (!validation.ok) {
+      const error = new Error(validation.error);
+      error.code = "INVALID_MOMENT_REPLY";
+      throw error;
+    }
+
+    const now = normalizeTimestamp(options.now, Date.now());
+    return {
+      id: normalizeStableId(options.id) || createReplyId(now),
+      author: REPLY_AUTHOR.USER,
+      content: validation.value,
+      createdAt: now,
+      updatedAt: now,
+    };
   }
 
   function createMoment(value, options = {}) {
@@ -411,6 +513,69 @@
     });
   }
 
+  function appendUserReply(
+    data,
+    momentId,
+    characterId,
+    content,
+    options = {},
+  ) {
+    const normalizedMomentId = normalizeStableId(momentId);
+    const normalizedCharacterId = normalizeStableId(characterId);
+    if (!normalizedMomentId || !normalizedCharacterId) {
+      throw new Error("回复角色评论时缺少稳定编号。");
+    }
+
+    const validation = validateReply(content);
+    if (!validation.ok) {
+      const error = new Error(validation.error);
+      error.code = "INVALID_MOMENT_REPLY";
+      throw error;
+    }
+
+    const now = normalizeTimestamp(options.now, Date.now());
+    const reply = createReply(validation.value, {
+      id: options.id,
+      now,
+    });
+    const normalizedData = normalizeMomentData(data);
+    let foundMoment = false;
+    let foundInteraction = false;
+    const moments = normalizedData.moments.map((moment) => {
+      if (moment.id !== normalizedMomentId) return moment;
+      foundMoment = true;
+      const interactions = moment.interactions.map((interaction) => {
+        if (interaction.characterId !== normalizedCharacterId) {
+          return interaction;
+        }
+        if (!interaction.comment) {
+          throw new Error("这条角色评论已经不存在。");
+        }
+        foundInteraction = true;
+        return {
+          ...interaction,
+          replies: [...interaction.replies, reply],
+          updatedAt: now,
+        };
+      });
+      return {
+        ...moment,
+        interactions,
+        updatedAt: foundInteraction ? now : moment.updatedAt,
+      };
+    });
+    if (!foundMoment) throw new Error("要回复的朋友圈已经不存在。");
+    if (!foundInteraction) throw new Error("要回复的角色评论已经不存在。");
+
+    return {
+      data: normalizeMomentData({
+        version: VERSION,
+        moments,
+      }),
+      reply,
+    };
+  }
+
   function recoverInterruptedInteractions(data, now = Date.now()) {
     const normalizedData = normalizeMomentData(data);
     let recovered = 0;
@@ -462,26 +627,34 @@
     MAX_CONTENT_LENGTH,
     MAX_IMAGE_COUNT,
     MAX_COMMENT_LENGTH,
+    MAX_REPLY_LENGTH,
     INTERACTION_STATUS,
+    REPLY_AUTHOR,
     normalizeStableId,
     normalizeContent,
     normalizeImageIds,
     normalizeImageResourceIds,
     normalizeComment,
+    normalizeReply,
+    normalizeReplies,
     validateContent,
     validateMoment,
+    validateReply,
     normalizeInteraction,
     normalizeInteractions,
     normalizeMoment,
     normalizeMomentData,
     sortMoments,
     createImageId,
+    createReplyId,
     createMoment,
+    createReply,
     addMoment,
     getMoment,
     createInteraction,
     addInteractions,
     updateInteraction,
+    appendUserReply,
     recoverInterruptedInteractions,
   });
 });

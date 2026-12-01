@@ -187,6 +187,29 @@
     });
   }
 
+  function appendUserReply(momentId, characterId, content) {
+    return enqueue(async () => {
+      const data = await readStoredData();
+      const result = model.appendUserReply(
+        data,
+        momentId,
+        characterId,
+        content,
+      );
+      await writeStoredData(result.data);
+      const moment = model.getMoment(result.data, momentId);
+      return {
+        data: result.data,
+        moment,
+        reply: result.reply,
+        interaction:
+          moment?.interactions.find(
+            (interaction) => interaction.characterId === characterId,
+          ) || null,
+      };
+    });
+  }
+
   function recoverInterruptedInteractions() {
     return enqueue(async () => {
       const data = await readStoredData();
@@ -208,6 +231,7 @@
     getImageBlobs,
     addInteractions,
     updateInteraction,
+    appendUserReply,
     recoverInterruptedInteractions,
     waitForIdle,
   });

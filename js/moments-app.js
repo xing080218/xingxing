@@ -12,6 +12,7 @@
     photoResources: new Map(),
     posts: [],
     reactionService: null,
+    replyUi: null,
     retryingInteractions: new Set(),
   };
   const elements = {};
@@ -26,6 +27,7 @@
       !root.PocketLabMomentsStore ||
       !root.PocketLabMomentsReactionService ||
       !root.PocketLabMomentsPhotoUI ||
+      !root.PocketLabMomentsReplyUI ||
       !root.PocketLabMedia
     ) {
       throw new Error("朋友圈页面没有完成加载。");
@@ -69,6 +71,17 @@
         },
       });
     bindEvents();
+    state.replyUi = root.PocketLabMomentsReplyUI.create({
+      feed: elements.feed,
+      model: root.PocketLabMomentsModel,
+      store: root.PocketLabMomentsStore,
+      storage: root.PocketLabStorage,
+      onChange: renderPosts,
+      onDataChange: (moments) => {
+        state.posts = moments;
+        renderPosts();
+      },
+    });
     state.reactionService = root.PocketLabMomentsReactionService.create({
       model: root.PocketLabMomentsModel,
       store: root.PocketLabMomentsStore,
@@ -180,6 +193,7 @@
           return;
         }
         closeComposer({ force: true });
+        state.replyUi?.reset();
         releaseAllPhotoResources();
       },
     );
@@ -216,6 +230,7 @@
 
   function renderPosts() {
     setFeedBusy(false);
+    state.replyUi?.syncPosts(state.posts);
     if (!state.posts.length) {
       prunePhotoResources([]);
       const empty = root.document.createElement("div");
@@ -329,14 +344,8 @@
       const list = root.document.createElement("div");
       list.className = "moment-comments";
       comments.forEach((interaction) => {
-        const comment = root.document.createElement("p");
-        comment.className = "moment-comment";
-        const name = root.document.createElement("strong");
-        name.textContent = interaction.characterName || "角色";
-        const copy = root.document.createElement("span");
-        copy.textContent = interaction.comment;
-        comment.append(name, copy);
-        list.append(comment);
+        const thread = state.replyUi?.createThread(post, interaction);
+        if (thread) list.append(thread);
       });
       panel.append(list);
     }
@@ -748,8 +757,13 @@
     init,
     refresh,
     waitForIdle: () =>
-      state.reactionService
-        ? state.reactionService.waitForIdle()
-        : Promise.resolve(),
+      Promise.all([
+        state.reactionService
+          ? state.reactionService.waitForIdle()
+          : Promise.resolve(),
+        typeof root.PocketLabMomentsStore.waitForIdle === "function"
+          ? root.PocketLabMomentsStore.waitForIdle()
+          : Promise.resolve(),
+      ]).then(() => undefined),
   });
 })(window);

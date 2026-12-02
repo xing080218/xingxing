@@ -15,6 +15,12 @@
     retryingIds: new Set(),
     refreshSequence: 0,
     feedback: null,
+    thresholds: {
+      short: 20,
+      long: 20,
+    },
+    thresholdSaving: false,
+    thresholdError: "",
   };
 
   const TYPE_LABELS = Object.freeze({
@@ -40,6 +46,10 @@
     return service;
   }
 
+  function getSettings() {
+    return state.options.settings || window.PocketLabSettings || null;
+  }
+
   function cacheElements() {
     [
       "memory-view",
@@ -47,6 +57,12 @@
       "add-memory",
       "memory-role-select",
       "memory-counter",
+      "memory-short-threshold",
+      "memory-long-threshold",
+      "save-memory-thresholds",
+      "memory-threshold-error",
+      "memory-short-rule",
+      "memory-long-rule",
       "memory-feedback",
       "memory-feedback-title",
       "memory-feedback-message",
@@ -80,6 +96,27 @@
     elements["add-memory"]?.addEventListener("click", () => openEditor());
     elements["memory-role-select"]?.addEventListener("change", (event) => {
       void refresh({ roleId: event.target.value });
+    });
+    elements["save-memory-thresholds"]?.addEventListener(
+      "click",
+      saveThresholds,
+    );
+    elements["memory-short-threshold"]?.addEventListener("input", () => {
+      setThresholdError("");
+    });
+    elements["memory-long-threshold"]?.addEventListener("input", () => {
+      setThresholdError("");
+    });
+    [
+      elements["memory-short-threshold"],
+      elements["memory-long-threshold"],
+    ].forEach((input) => {
+      input?.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          void saveThresholds();
+        }
+      });
     });
     elements["close-memory-modal"]?.addEventListener("click", closeEditor);
     elements["cancel-memory"]?.addEventListener("click", closeEditor);
@@ -143,6 +180,14 @@
     panel.hidden = !message;
   }
 
+  function setThresholdError(message) {
+    state.thresholdError = message || "";
+    const panel = elements["memory-threshold-error"];
+    if (!panel) return;
+    panel.textContent = state.thresholdError;
+    panel.hidden = !state.thresholdError;
+  }
+
   function clearFieldError(fieldId, errorId) {
     const field = elements[fieldId];
     const error = elements[errorId];
@@ -161,6 +206,158 @@
     clearFieldError("memory-title", "memory-title-error");
     clearFieldError("memory-summary", "memory-summary-error");
     setFormError("");
+  }
+
+  function normalizeThreshold(value, fallback) {
+    const number = Number(value);
+    return Number.isInteger(number) && number >= 1 && number <= 1000
+      ? number
+      : fallback;
+  }
+
+  function readThresholdForm() {
+    const inputs = [
+      {
+        element: elements["memory-short-threshold"],
+        label: "短期记忆触发条数",
+        key: "short",
+      },
+      {
+        element: elements["memory-long-threshold"],
+        label: "长期记忆触发条数",
+        key: "long",
+      },
+    ];
+    const values = {};
+    for (const input of inputs) {
+      const raw = String(input.element?.value || "").trim();
+      const number = Number(raw);
+      if (
+        !/^\d+$/.test(raw) ||
+        !Number.isInteger(number) ||
+        number < 1 ||
+        number > 1000
+      ) {
+        input.element?.setAttribute("aria-invalid", "true");
+        setThresholdError(
+          `${input.label}必须是 1 到 1000 之间的整数。`,
+        );
+        input.element?.focus();
+        return null;
+      }
+      input.element?.removeAttribute("aria-invalid");
+      values[input.key] = number;
+    }
+    return values;
+  }
+
+  function fillThresholdInputs() {
+    if (elements["memory-short-threshold"]) {
+      elements["memory-short-threshold"].value = String(
+        state.thresholds.short,
+      );
+      elements["memory-short-threshold"].removeAttribute("aria-invalid");
+    }
+    if (elements["memory-long-threshold"]) {
+      elements["memory-long-threshold"].value = String(
+        state.thresholds.long,
+      );
+      elements["memory-long-threshold"].removeAttribute("aria-invalid");
+    }
+  }
+
+  function renderThresholdSettings() {
+    if (elements["memory-short-rule"]) {
+      elements["memory-short-rule"].textContent =
+        `每 ${state.thresholds.short} 条有效聊天记录整理一次，可随时修改。`;
+    }
+    if (elements["memory-long-rule"]) {
+      elements["memory-long-rule"].textContent =
+        `每 ${state.thresholds.long} 条短期记忆整理一次长期摘要。`;
+    }
+    if (elements["save-memory-thresholds"]) {
+      elements["save-memory-thresholds"].disabled =
+        state.thresholdSaving;
+      elements["save-memory-thresholds"].textContent =
+        state.thresholdSaving ? "保存中" : "保存";
+      elements["save-memory-thresholds"].setAttribute(
+        "aria-busy",
+        state.thresholdSaving ? "true" : "false",
+      );
+    }
+  }
+
+  function loadMemoryThresholds() {
+    const settings = getSettings();
+    if (
+      !settings ||
+      typeof settings.readMemoryThresholds !== "function"
+    ) {
+      state.thresholds = { short: 20, long: 20 };
+      setThresholdError("");
+      fillThresholdInputs();
+      renderThresholdSettings();
+      return;
+    }
+    const result = settings.readMemoryThresholds();
+    state.thresholds = {
+      short: normalizeThreshold(result?.short, 20),
+      long: normalizeThreshold(result?.long, 20),
+    };
+    fillThresholdInputs();
+    setThresholdError(
+      result?.storageError
+        ? `读取自动总结设置失败：${result.storageError.message || "本机存储不可用。"}`
+        : "",
+    );
+    renderThresholdSettings();
+  }
+
+  async function saveThresholds() {
+    if (state.thresholdSaving) return;
+    const thresholds = readThresholdForm();
+    if (!thresholds) return;
+    const settings = getSettings();
+    if (
+      !settings ||
+      typeof settings.saveMemoryThresholds !== "function"
+    ) {
+      setThresholdError("自动总结设置模块没有加载，请刷新页面后重试。");
+      return;
+    }
+
+    state.thresholdSaving = true;
+    setThresholdError("");
+    renderThresholdSettings();
+    try {
+      const saveError = settings.saveMemoryThresholds(thresholds);
+      if (saveError) throw saveError;
+      state.thresholds = thresholds;
+      fillThresholdInputs();
+      renderThresholdSettings();
+      setFeedback(
+        "success",
+        "自动总结条数已保存",
+        `短期记忆每 ${thresholds.short} 条有效聊天生成，长期记忆每 ${thresholds.long} 条短期记忆生成。已有记忆和计数不会被清除。`,
+      );
+      if (state.roleId) {
+        startMemorySweep(state.roleId, { preserveFeedback: true });
+      }
+    } catch (error) {
+      setThresholdError(
+        `自动总结设置保存失败：${error?.message || "本机存储不可用。"}`,
+      );
+      setFeedback(
+        "error",
+        "自动总结设置保存失败",
+        error?.message || "本机存储不可用。",
+        "检查浏览器是否允许本地存储和剩余空间，然后重试。",
+      );
+      fillThresholdInputs();
+    } finally {
+      state.thresholdSaving = false;
+      renderThresholdSettings();
+    }
   }
 
   function getCharacters() {
@@ -381,6 +578,7 @@
 
   function render() {
     renderRoleOptions(state.roleId);
+    renderThresholdSettings();
     const shortRecords = state.records.filter(
       (record) => record.type === "short",
     );
@@ -603,7 +801,7 @@
     }
   }
 
-  function startMemorySweep(roleId) {
+  function startMemorySweep(roleId, sweepOptions = {}) {
     if (!roleId) return;
     let service = null;
     try {
@@ -620,7 +818,11 @@
       )
       .then(() => {
         if (state.roleId === roleId) {
-          return refresh({ roleId, silent: true });
+          return refresh({
+            roleId,
+            silent: true,
+            preserveFeedback: Boolean(sweepOptions.preserveFeedback),
+          });
         }
         return undefined;
       })
@@ -722,6 +924,7 @@
     state.options = { ...options };
     cacheElements();
     bindEvents();
+    loadMemoryThresholds();
     state.initialized = true;
     await refresh({
       roleId: options.roleId,
@@ -735,6 +938,7 @@
       return;
     }
     state.options = { ...state.options, ...options };
+    loadMemoryThresholds();
     await refresh({
       roleId:
         options.roleId === undefined
@@ -754,6 +958,9 @@
       loading: state.loading,
       loadError: state.loadError,
       feedback: state.feedback ? { ...state.feedback } : null,
+      thresholds: { ...state.thresholds },
+      thresholdSaving: state.thresholdSaving,
+      thresholdError: state.thresholdError,
     }),
   });
 })();

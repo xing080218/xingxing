@@ -227,7 +227,7 @@
     <link rel="stylesheet" href="/conversation-tabs.css?v=20261128-02" />
     <link rel="stylesheet" href="/moments.css?v=20261201-08" />
     <link rel="stylesheet" href="/liquid-glass.css?v=20261128-02" />
-    <link rel="stylesheet" href="/memory.css?v=20261129-01" />
+    <link rel="stylesheet" href="/memory.css?v=20261202-03" />
   </head>
   <body>
     <aside
@@ -1783,6 +1783,49 @@
                     <p class="memory-counter" id="memory-counter">请选择角色</p>
                   </section>
 
+                  <section class="memory-threshold-panel" aria-labelledby="memory-threshold-title">
+                    <div class="memory-threshold-heading">
+                      <div>
+                        <h2 id="memory-threshold-title">自动总结设置</h2>
+                        <p>修改后立即生效，不清空已有记忆，也不重置聊天计数。</p>
+                      </div>
+                      <button id="save-memory-thresholds" type="button">保存</button>
+                    </div>
+                    <div class="memory-threshold-fields">
+                      <label for="memory-short-threshold">
+                        <span>短期记忆触发条数</span>
+                        <span class="memory-threshold-input">
+                          <input
+                            id="memory-short-threshold"
+                            type="number"
+                            min="1"
+                            max="1000"
+                            step="1"
+                            inputmode="numeric"
+                            value="20"
+                          >
+                          <small>条聊天</small>
+                        </span>
+                      </label>
+                      <label for="memory-long-threshold">
+                        <span>长期记忆触发条数</span>
+                        <span class="memory-threshold-input">
+                          <input
+                            id="memory-long-threshold"
+                            type="number"
+                            min="1"
+                            max="1000"
+                            step="1"
+                            inputmode="numeric"
+                            value="20"
+                          >
+                          <small>条短期</small>
+                        </span>
+                      </label>
+                    </div>
+                    <p class="memory-threshold-error" id="memory-threshold-error" role="alert" hidden></p>
+                  </section>
+
                   <section class="memory-feedback" id="memory-feedback" role="status" aria-live="polite" hidden>
                     <strong id="memory-feedback-title"></strong>
                     <p id="memory-feedback-message"></p>
@@ -1795,7 +1838,7 @@
                         <span class="memory-section-icon" data-icon="sparkles" aria-hidden="true"></span>
                         <div>
                           <h2>短期记忆</h2>
-                          <p>每 20 条有效聊天记录整理一次，可随时修改。</p>
+                          <p id="memory-short-rule">每 20 条有效聊天记录整理一次，可随时修改。</p>
                         </div>
                       </div>
                       <span class="memory-section-count" id="memory-short-count">0</span>
@@ -1809,7 +1852,7 @@
                         <span class="memory-section-icon" data-icon="book-open" aria-hidden="true"></span>
                         <div>
                           <h2>长期记忆</h2>
-                          <p>短期记忆累积后形成的长期摘要。</p>
+                          <p id="memory-long-rule">每 20 条短期记忆整理一次长期摘要。</p>
                         </div>
                       </div>
                       <span class="memory-section-count" id="memory-long-count">0</span>
@@ -2528,7 +2571,7 @@
     </main>
 
     <script src="/js/character-profile.js?v=20261130-01" defer></script>
-    <script src="/js/settings-store.js?v=20261128-02" defer></script>
+    <script src="/js/settings-store.js?v=20261202-03" defer></script>
     <script src="/js/media.js?v=20261128-02" defer></script>
     <script src="/js/world-book-model.js?v=20261128-02" defer></script>
     <script src="/js/group-chat-model.js?v=20261128-02" defer></script>
@@ -2543,7 +2586,7 @@
     <script src="/js/offline-heart-client.js?v=20261130-11" defer></script>
     <script src="/js/memory-store.js?v=20261129-01" defer></script>
     <script src="/js/memory-api.js?v=20261129-01" defer></script>
-    <script src="/js/chat-memory-service.js?v=20261129-01" defer></script>
+    <script src="/js/chat-memory-service.js?v=20261202-03" defer></script>
     <script src="/js/home-screen-model.js?v=20261129-03" defer></script>
     <script src="/js/home-screen-store.js?v=20261128-02" defer></script>
     <script src="/js/home-screen-app.js?v=20261128-02" defer></script>
@@ -2566,7 +2609,7 @@
     <script src="/js/chat-mode-model.js?v=20261202-02" defer></script>
     <script src="/js/reply-reveal.js?v=20261128-02" defer></script>
     <script src="/js/world-book-app.js?v=20261128-02" defer></script>
-    <script src="/js/memory-app.js?v=20261129-02" defer></script>
+    <script src="/js/memory-app.js?v=20261202-03" defer></script>
     <script src="/js/chat-list-model.js?v=20261128-02" defer></script>
     <script src="/js/chat-history-search-model.js?v=20261201-07" defer></script>
     <script src="/js/chat-history-search-app.js?v=20261201-07" defer></script>

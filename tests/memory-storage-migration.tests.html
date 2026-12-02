@@ -161,6 +161,16 @@
             status: "sent",
             createTime: 12,
           });
+          await window.PocketLabStorage.saveMemory({
+            id: "backup-memory-offline",
+            roleId: "backup-role",
+            chatMode: "offline",
+            type: "short",
+            title: "Backup offline memory",
+            summary: "Backup offline summary.",
+            status: "sent",
+            createTime: 13,
+          });
 
           const apiKeyMarker = "placeholder-backup-key-not-real";
           window.localStorage.setItem("pocket-lab-api-key", apiKeyMarker);
@@ -187,10 +197,21 @@
             !backup.memories.some(
               (memory) =>
                 memory.id === "backup-memory" &&
-                memory.summary === "Backup summary.",
+                memory.summary === "Backup summary." &&
+                memory.chatMode === "online",
             )
           ) {
-            throw new Error("memory was not included in backup");
+            throw new Error("online memory was not included in backup");
+          }
+          if (
+            !backup.memories.some(
+              (memory) =>
+                memory.id === "backup-memory-offline" &&
+                memory.summary === "Backup offline summary." &&
+                memory.chatMode === "offline",
+            )
+          ) {
+            throw new Error("offline memory was not included in backup");
           }
 
           setStage("backup-clear-and-import");
@@ -234,10 +255,21 @@
             !restoredMemories.some(
               (memory) =>
                 memory.id === "backup-memory" &&
-                memory.summary === "Backup summary.",
+                memory.summary === "Backup summary." &&
+                memory.chatMode === "online",
             )
           ) {
-            throw new Error("memory did not survive backup import");
+            throw new Error("online memory did not survive backup import");
+          }
+          if (
+            !restoredMemories.some(
+              (memory) =>
+                memory.id === "backup-memory-offline" &&
+                memory.summary === "Backup offline summary." &&
+                memory.chatMode === "offline",
+            )
+          ) {
+            throw new Error("offline memory did not survive backup import");
           }
           if (
             !(restoredAvatar instanceof Blob) ||
@@ -275,7 +307,14 @@
             !preservedMemories.some(
               (memory) =>
                 memory.id === "backup-memory" &&
-                memory.summary === "Backup summary.",
+                memory.summary === "Backup summary." &&
+                memory.chatMode === "online",
+            ) ||
+            !preservedMemories.some(
+              (memory) =>
+                memory.id === "backup-memory-offline" &&
+                memory.summary === "Backup offline summary." &&
+                memory.chatMode === "offline",
             )
           ) {
             throw new Error(

@@ -7,10 +7,13 @@
     options: {},
     characters: [],
     roleId: "",
+    chatMode: "online",
     records: [],
     loading: false,
     loadError: "",
     editingId: "",
+    editingRoleId: "",
+    editingChatMode: "online",
     saving: false,
     retryingIds: new Set(),
     refreshSequence: 0,
@@ -56,6 +59,9 @@
       "memory-back",
       "add-memory",
       "memory-role-select",
+      "memory-mode-switch",
+      "memory-mode-online",
+      "memory-mode-offline",
       "memory-counter",
       "memory-short-threshold",
       "memory-long-threshold",
@@ -96,6 +102,30 @@
     elements["add-memory"]?.addEventListener("click", () => openEditor());
     elements["memory-role-select"]?.addEventListener("change", (event) => {
       void refresh({ roleId: event.target.value });
+    });
+    [
+      elements["memory-mode-online"],
+      elements["memory-mode-offline"],
+    ].forEach((button) => {
+      button?.addEventListener("click", () => {
+        const chatMode = button.dataset.memoryMode;
+        if (!chatMode || chatMode === state.chatMode) return;
+        void refresh({ chatMode });
+      });
+    });
+    elements["memory-mode-switch"]?.addEventListener("keydown", (event) => {
+      if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+      event.preventDefault();
+      const targetMode =
+        state.chatMode === "online" ? "offline" : "online";
+      const target =
+        targetMode === "offline"
+          ? elements["memory-mode-offline"]
+          : elements["memory-mode-online"];
+      target?.focus();
+      if (!target?.disabled) {
+        void refresh({ chatMode: targetMode });
+      }
     });
     elements["save-memory-thresholds"]?.addEventListener(
       "click",
@@ -377,6 +407,25 @@
     }
   }
 
+  function normalizeChatMode(chatMode) {
+    return chatMode === "offline" ? "offline" : "online";
+  }
+
+  function renderModeSwitch() {
+    const online = elements["memory-mode-online"];
+    const offline = elements["memory-mode-offline"];
+    [
+      [online, "online"],
+      [offline, "offline"],
+    ].forEach(([button, chatMode]) => {
+      if (!button) return;
+      const selected = state.chatMode === chatMode;
+      button.setAttribute("aria-selected", selected ? "true" : "false");
+      button.tabIndex = selected ? 0 : -1;
+      button.disabled = state.loading;
+    });
+  }
+
   function resolveRoleId(requestedRoleId, characters) {
     const requested = String(requestedRoleId || "").trim();
     if (requested) {
@@ -578,6 +627,7 @@
 
   function render() {
     renderRoleOptions(state.roleId);
+    renderModeSwitch();
     renderThresholdSettings();
     const shortRecords = state.records.filter(
       (record) => record.type === "short",
@@ -598,8 +648,10 @@
       const character = state.characters.find(
         (item) => item.id === state.roleId,
       );
+      const modeLabel =
+        state.chatMode === "offline" ? "线下聊天" : "线上聊天";
       elements["memory-counter"].textContent = character
-        ? `${character.name || "未命名角色"} · 短期 ${shortRecords.length} · 长期 ${longRecords.length}${pendingCount ? ` · 待重试 ${pendingCount}` : ""}`
+        ? `${character.name || "未命名角色"} · ${modeLabel} · 短期 ${shortRecords.length} · 长期 ${longRecords.length}${pendingCount ? ` · 待重试 ${pendingCount}` : ""}`
         : "请选择角色";
     }
     if (elements["add-memory"]) {
@@ -621,6 +673,9 @@
       options.roleId === undefined ? state.roleId : options.roleId,
       state.characters,
     );
+    state.chatMode = normalizeChatMode(
+      options.chatMode === undefined ? state.chatMode : options.chatMode,
+    );
     state.loading = !options.silent;
     state.loadError = "";
     state.records = [];
@@ -634,7 +689,10 @@
     }
 
     try {
-      const records = await getStore().listByRole(state.roleId);
+      const records = await getStore().listByRole(
+        state.roleId,
+        state.chatMode,
+      );
       if (sequence !== state.refreshSequence) return;
       state.records = records;
     } catch (error) {
@@ -658,6 +716,8 @@
     const record = state.records.find((item) => item.id === recordId);
     if (!state.roleId) return;
     state.editingId = record?.id || "";
+    state.editingRoleId = state.roleId;
+    state.editingChatMode = state.chatMode;
     elements["memory-modal-title"].textContent = record
       ? "编辑记忆"
       : "添加记忆";
@@ -675,17 +735,26 @@
   function closeEditor() {
     if (state.saving) return;
     state.editingId = "";
+    state.editingRoleId = "";
+    state.editingChatMode = state.chatMode;
     elements["memory-modal"].classList.add("is-hidden");
     elements["add-memory"]?.focus();
   }
 
   async function saveEditor(event) {
     event.preventDefault();
-    if (state.saving || !state.roleId) return;
+    const roleId = state.editingRoleId || state.roleId;
+    const chatMode = normalizeChatMode(
+      state.editingChatMode || state.chatMode,
+    );
+    if (state.saving || !roleId) return;
     clearFieldErrors();
     const summary = elements["memory-summary"].value.trim();
     const existing = state.records.find(
-      (record) => record.id === state.editingId,
+      (record) =>
+        record.id === state.editingId &&
+        record.roleId === roleId &&
+        normalizeChatMode(record.chatMode) === chatMode,
     );
     if (!summary && existing?.status !== "pending") {
       showFieldError(
@@ -708,29 +777,30 @@
       };
       if (existing) {
         await getStore().updateMemory(
-          state.roleId,
+          roleId,
           existing.id,
           values,
+          chatMode,
         );
       } else {
         await getStore().createMemory({
           ...values,
-          roleId: state.roleId,
+          roleId,
+          chatMode,
           status: "sent",
         });
       }
-      const roleId = state.roleId;
-      await reconcileMemoryRole(roleId);
+      await reconcileMemoryRole(roleId, chatMode);
       state.saving = false;
       closeEditor();
-      await refresh({ roleId, silent: true });
+      await refresh({ roleId, chatMode, silent: true });
       setFeedback(
         "success",
         existing ? "记忆已更新" : "记忆已添加",
-        "修改已保存在当前角色下，刷新页面后仍会保留。",
+        "修改已保存在当前角色和当前聊天范围下，刷新页面后仍会保留。",
       );
       dispatchChanged();
-      startMemorySweep(roleId);
+      startMemorySweep(roleId, { chatMode });
     } catch (error) {
       const description =
         window.PocketLabStorage?.describeError?.(
@@ -759,6 +829,8 @@
   async function deleteMemory(recordId) {
     const record = state.records.find((item) => item.id === recordId);
     if (!record || !state.roleId) return;
+    const roleId = record.roleId || state.roleId;
+    const chatMode = normalizeChatMode(record.chatMode || state.chatMode);
     if (
       !window.confirm(
         `确定删除“${record.title || TYPE_LABELS[record.type]}”吗？删除后无法恢复。`,
@@ -767,13 +839,13 @@
       return;
     }
     try {
-      await getStore().deleteMemory(state.roleId, record.id);
-      await reconcileMemoryRole(state.roleId);
-      await refresh({ roleId: state.roleId, silent: true });
+      await getStore().deleteMemory(roleId, record.id, chatMode);
+      await reconcileMemoryRole(roleId, chatMode);
+      await refresh({ roleId, chatMode, silent: true });
       setFeedback(
         "success",
         "记忆已删除",
-        "该记忆只从当前角色中删除，其他角色不受影响。",
+        "该记忆只从当前角色的当前聊天范围中删除，其他记忆不受影响。",
       );
       dispatchChanged();
     } catch (error) {
@@ -791,10 +863,12 @@
     return result && typeof result.then === "function" ? result : result;
   }
 
-  async function reconcileMemoryRole(roleId) {
+  async function reconcileMemoryRole(roleId, chatMode = state.chatMode) {
     if (!roleId) return false;
     try {
-      await getChatMemory().reconcileRole(roleId);
+      await getChatMemory().reconcileRole(roleId, {
+        chatMode: normalizeChatMode(chatMode),
+      });
       return true;
     } catch {
       return false;
@@ -803,6 +877,9 @@
 
   function startMemorySweep(roleId, sweepOptions = {}) {
     if (!roleId) return;
+    const chatMode = normalizeChatMode(
+      sweepOptions.chatMode || state.chatMode,
+    );
     let service = null;
     try {
       service = getChatMemory();
@@ -812,14 +889,15 @@
 
     void Promise.resolve(readApiConfig())
       .then((config) =>
-        service.sweepRole(roleId, config).then(() =>
+        service.sweepRole(roleId, config, { chatMode }).then(() =>
           service.waitForIdle?.(roleId),
         ),
       )
       .then(() => {
-        if (state.roleId === roleId) {
+        if (state.roleId === roleId && state.chatMode === chatMode) {
           return refresh({
             roleId,
+            chatMode,
             silent: true,
             preserveFeedback: Boolean(sweepOptions.preserveFeedback),
           });
@@ -849,8 +927,12 @@
   async function retryMemory(recordId) {
     const roleId = state.roleId;
     const record = state.records.find(
-      (item) => item.id === recordId && item.roleId === roleId,
+      (item) =>
+        item.id === recordId &&
+        item.roleId === roleId &&
+        normalizeChatMode(item.chatMode) === state.chatMode,
     );
+    const chatMode = normalizeChatMode(record?.chatMode || state.chatMode);
     if (
       !record ||
       record.status !== "pending" ||
@@ -872,11 +954,12 @@
       await service.retryPending({
         config,
         roleId,
+        chatMode,
         memoryId: record.id,
       });
       await service.waitForIdle?.(roleId);
-      if (state.roleId === roleId) {
-        await refresh({ roleId, silent: true });
+      if (state.roleId === roleId && state.chatMode === chatMode) {
+        await refresh({ roleId, chatMode, silent: true });
         setFeedback(
           "success",
           "记忆重试成功",
@@ -886,8 +969,8 @@
       }
     } catch (error) {
       const retryError = normalizeRetryError(error);
-      if (state.roleId === roleId) {
-        await refresh({ roleId, silent: true });
+      if (state.roleId === roleId && state.chatMode === chatMode) {
+        await refresh({ roleId, chatMode, silent: true });
         setFeedback(
           "error",
           retryError.apiError.title,
@@ -906,6 +989,7 @@
       new CustomEvent("pocketlab:memories-changed", {
         detail: {
           roleId: state.roleId,
+          chatMode: state.chatMode,
           memories: [...state.records],
         },
       }),
@@ -917,6 +1001,7 @@
       state.options = { ...state.options, ...options };
       await refresh({
         roleId: options.roleId ?? state.roleId,
+        chatMode: options.chatMode ?? state.chatMode,
         preserveFeedback: true,
       });
       return;
@@ -928,6 +1013,7 @@
     state.initialized = true;
     await refresh({
       roleId: options.roleId,
+      chatMode: options.chatMode,
       preserveFeedback: false,
     });
   }
@@ -944,6 +1030,7 @@
         options.roleId === undefined
           ? getActiveRoleId() || state.roleId
           : options.roleId,
+      chatMode: options.chatMode ?? state.chatMode,
     });
   }
 
@@ -954,6 +1041,7 @@
     openEditor,
     getState: () => ({
       roleId: state.roleId,
+      chatMode: state.chatMode,
       records: [...state.records],
       loading: state.loading,
       loadError: state.loadError,

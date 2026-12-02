@@ -13,6 +13,8 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, (root) => {
   const DEFAULT_TIMEOUT_MS = 60000;
   const MEMORY_ENDPOINT = "/api/memory";
+  const CHAT_MODES = Object.freeze(["online", "offline"]);
+  const DEFAULT_CHAT_MODE = "online";
 
   function createMemoryApiError(message, options = {}) {
     const error = new Error(message);
@@ -57,6 +59,19 @@
       });
     }
     return roleId;
+  }
+
+  function normalizeChatMode(value, fallback = DEFAULT_CHAT_MODE) {
+    const raw =
+      value === undefined || value === null ? "" : String(value).trim();
+    if (!raw) return fallback;
+    if (!CHAT_MODES.includes(raw)) {
+      throw createMemoryApiError("聊天模式无效。", {
+        title: "记忆所属聊天模式无效",
+        nextStep: "返回当前角色的线上或线下记忆页后重新操作。",
+      });
+    }
+    return raw;
   }
 
   function normalizeType(value) {
@@ -120,6 +135,7 @@
     return {
       ...normalizeConfig(options.config),
       roleId: normalizeRoleId(options.roleId),
+      chatMode: normalizeChatMode(options.chatMode),
       type: normalizeType(options.type),
       messages: normalizeMessages(options.messages),
       existingMemories: normalizeExistingMemories(
@@ -289,8 +305,11 @@
   return Object.freeze({
     DEFAULT_TIMEOUT_MS,
     MEMORY_ENDPOINT,
+    CHAT_MODES,
+    DEFAULT_CHAT_MODE,
     createMemoryApiError,
     normalizeConfig,
+    normalizeChatMode,
     normalizeMessages,
     normalizeExistingMemories,
     buildRequestBody,

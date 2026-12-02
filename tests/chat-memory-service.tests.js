@@ -21,13 +21,14 @@ function createTestStorage() {
   const messages = new Map();
   const counters = new Map();
 
-  function keyFor(roleId) {
-    return String(roleId);
+  function keyFor(roleId, chatMode = "online") {
+    return `${roleId}::${chatMode}`;
   }
 
-  function emptyCounter(roleId) {
+  function emptyCounter(roleId, chatMode = "online") {
     return {
       roleId,
+      chatMode,
       validMessageIds: [],
       validMessageCount: 0,
       shortCoveredMessageIds: [],
@@ -56,16 +57,21 @@ function createTestStorage() {
         .map(clone)
         .sort((left, right) => Number(left.createdAt) - Number(right.createdAt));
     },
-    async getMemoryCounter(roleId) {
-      const key = keyFor(roleId);
-      return clone(counters.get(key) || emptyCounter(roleId));
+    async getMemoryCounter(roleId, chatMode = "online") {
+      const chatModeValue = chatMode || "online";
+      const key = keyFor(roleId, chatModeValue);
+      return clone(
+        counters.get(key) || emptyCounter(roleId, chatModeValue),
+      );
     },
     async saveMemoryCounter(counter) {
-      counters.set(keyFor(counter.roleId), clone(counter));
-      return clone(counter);
+      const chatMode = counter.chatMode || "online";
+      const record = { ...counter, chatMode };
+      counters.set(keyFor(counter.roleId, chatMode), clone(record));
+      return clone(record);
     },
-    async deleteMemoryCounter(roleId) {
-      counters.delete(keyFor(roleId));
+    async deleteMemoryCounter(roleId, chatMode = "online") {
+      counters.delete(keyFor(roleId, chatMode));
     },
   };
 }
@@ -75,24 +81,35 @@ function createTestStore(storage) {
   let nextId = 1;
 
   function save(record) {
-    const copy = clone(record);
+    const copy = clone({
+      ...record,
+      chatMode: record.chatMode || "online",
+    });
     records.set(copy.id, copy);
     return clone(copy);
   }
 
   return {
-    async listByRole(roleId) {
+    async listByRole(roleId, chatMode = "online") {
       return Array.from(records.values())
-        .filter((record) => record.roleId === roleId)
+        .filter(
+          (record) =>
+            record.roleId === roleId &&
+            (record.chatMode || "online") === chatMode,
+        )
         .map(clone)
         .sort(
           (left, right) =>
             Number(right.createTime) - Number(left.createTime),
         );
     },
-    async getForRole(roleId, memoryId) {
+    async getForRole(roleId, memoryId, chatMode = "online") {
       const record = records.get(memoryId);
-      return record && record.roleId === roleId ? clone(record) : null;
+      return record &&
+        record.roleId === roleId &&
+        (record.chatMode || "online") === chatMode
+        ? clone(record)
+        : null;
     },
     async createPending(source) {
       const id = source.id || `memory-${nextId++}`;
@@ -114,8 +131,13 @@ function createTestStore(storage) {
         createTime: source.createTime ?? nextId,
       });
     },
-    async completePending(roleId, memoryId, result) {
-      const record = await this.getForRole(roleId, memoryId);
+    async completePending(
+      roleId,
+      memoryId,
+      result,
+      chatMode = "online",
+    ) {
+      const record = await this.getForRole(roleId, memoryId, chatMode);
       if (!record) throw new Error("missing pending record");
       return save({
         ...record,
@@ -124,8 +146,13 @@ function createTestStore(storage) {
         lastError: null,
       });
     },
-    async markPendingFailed(roleId, memoryId, error) {
-      const record = await this.getForRole(roleId, memoryId);
+    async markPendingFailed(
+      roleId,
+      memoryId,
+      error,
+      chatMode = "online",
+    ) {
+      const record = await this.getForRole(roleId, memoryId, chatMode);
       if (!record) return null;
       return save({
         ...record,
@@ -143,13 +170,13 @@ function createTestStore(storage) {
         },
       });
     },
-    async updateMemory(roleId, memoryId, changes) {
-      const record = await this.getForRole(roleId, memoryId);
+    async updateMemory(roleId, memoryId, changes, chatMode = "online") {
+      const record = await this.getForRole(roleId, memoryId, chatMode);
       if (!record) throw new Error("missing memory record");
       return save({ ...record, ...changes });
     },
-    async deleteMemory(roleId, memoryId) {
-      const record = await this.getForRole(roleId, memoryId);
+    async deleteMemory(roleId, memoryId, chatMode = "online") {
+      const record = await this.getForRole(roleId, memoryId, chatMode);
       if (!record) return false;
       records.delete(memoryId);
       return true;
@@ -291,6 +318,107 @@ async function runRoleIsolationTest() {
   assert.equal(calls.length, 1);
   assert.equal(calls[0].roleId, roleA);
   assert.equal((await storage.getMemoryCounter(roleB)).validMessageCount, 1);
+}
+
+async function runChatModeIsolationTest() {
+  const roleId = "role-mode-isolation";
+  const storage = createTestStorage();
+  const store = createTestStore(storage);
+  const calls = [];
+  const api = {
+    async requestSummary(request) {
+      calls.push(request);
+      return {
+        title: `${request.chatMode} 总结`,
+        summary:
+          request.chatMode === "offline"
+            ? "只属于线下聊天的记忆。"
+            : "只属于线上聊天的记忆。",
+      };
+    },
+  };
+  const service = createTestService(storage, store, api, {
+    thresholds: { short: 2, long: 2 },
+  });
+  const onlineMessages = [
+    createMessage(roleId, 1, { chatMode: "online" }),
+    createMessage(roleId, 2, { chatMode: "online" }),
+  ];
+  const offlineMessages = [
+    createMessage(roleId, 101, { chatMode: "offline" }),
+    createMessage(roleId, 102, { chatMode: "offline" }),
+    createMessage(roleId, 103, { chatMode: "offline" }),
+  ];
+  storage.seedMessages(roleId, onlineMessages);
+  storage.seedMessages(roleId, offlineMessages);
+
+  await service.syncMessages({
+    roleId,
+    chatMode: "online",
+    messages: onlineMessages,
+    config,
+    replaceMissing: true,
+  });
+  await service.syncMessages({
+    roleId,
+    chatMode: "offline",
+    messages: offlineMessages,
+    config,
+    replaceMissing: true,
+  });
+  await service.waitForIdle(roleId);
+
+  const onlineRecords = await store.listByRole(roleId, "online");
+  const offlineRecords = await store.listByRole(roleId, "offline");
+  assert.equal(onlineRecords.length, 1);
+  assert.equal(offlineRecords.length, 1);
+  assert.equal(onlineRecords[0].chatMode, "online");
+  assert.equal(offlineRecords[0].chatMode, "offline");
+  assert.equal(onlineRecords[0].sourceMessageIds.length, 2);
+  assert.equal(offlineRecords[0].sourceMessageIds.length, 2);
+  assert.deepEqual(
+    calls.map((request) => request.chatMode).sort(),
+    ["offline", "online"],
+  );
+
+  const onlineCounter = await storage.getMemoryCounter(roleId, "online");
+  const offlineCounter = await storage.getMemoryCounter(roleId, "offline");
+  assert.equal(onlineCounter.validMessageCount, 2);
+  assert.equal(offlineCounter.validMessageCount, 3);
+  assert.equal(onlineCounter.shortCoveredMessageIds.length, 2);
+  assert.equal(offlineCounter.shortCoveredMessageIds.length, 2);
+
+  await service.removeMessages({
+    roleId,
+    chatMode: "offline",
+    messageIds: [offlineMessages[0].id],
+    config,
+  });
+  await service.waitForIdle(roleId);
+  assert.equal(
+    (await storage.getMemoryCounter(roleId, "online")).validMessageCount,
+    2,
+  );
+  assert.equal(
+    (await storage.getMemoryCounter(roleId, "offline")).validMessageCount,
+    2,
+  );
+
+  const context = await service.getContext(roleId, { maxLength: 1000 });
+  assert.ok(context.indexOf("线上聊天记忆") >= 0);
+  assert.ok(context.indexOf("线下聊天记忆") > context.indexOf("线上聊天记忆"));
+  assert.match(context, /只属于线上聊天的记忆/);
+  assert.match(context, /只属于线下聊天的记忆/);
+
+  assert.deepEqual(
+    await service.syncMessages({
+      roleId,
+      chatMode: "invalid",
+      messages: [],
+      config,
+    }),
+    { ok: false, reason: "invalid_chat_mode" },
+  );
 }
 
 async function runFailedSummaryAndRetryTest() {
@@ -704,6 +832,7 @@ async function runContextTest() {
 async function run() {
   await runBasicAndFilteringTests();
   await runRoleIsolationTest();
+  await runChatModeIsolationTest();
   await runFailedSummaryAndRetryTest();
   await runLongMemoryTest();
   await runCustomThresholdTests();

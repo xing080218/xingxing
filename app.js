@@ -1902,29 +1902,29 @@ function syncChatMemoryAfterSave(roleId, messages) {
   try {
     settings = window.PocketLabSettings?.readApiSettings?.() || null;
   } catch {
-    return;
+    settings = null;
   }
   const config = {
     apiUrl: String(settings?.apiUrl || "").trim(),
     apiKey: String(settings?.apiKey || "").trim(),
     modelName: String(settings?.modelName || "").trim(),
   };
-  if (!config.apiUrl || !config.apiKey || !config.modelName) return;
-
-  try {
-    void Promise.resolve(
+  const syncMode = (chatMode) =>
+    Promise.resolve(
       service.syncMessages({
         roleId,
+        chatMode,
         messages,
         config,
         replaceMissing: true,
       }),
     ).catch(() => {
-      console.warn("Chat memory sync failed after messages were saved.");
+      console.warn(
+        `Chat memory sync failed after ${chatMode} messages were saved.`,
+      );
     });
-  } catch {
-    console.warn("Chat memory sync failed after messages were saved.");
-  }
+
+  void Promise.allSettled([syncMode("online"), syncMode("offline")]);
 }
 
 function setLocalDataStatus(kind, title, message, nextStep = "", source = "") {

@@ -17,6 +17,12 @@
     }),
     globalFontSize: 14,
     chatBubbleFontSize: 14,
+    chatColors: Object.freeze({
+      selfBackground: "#d6f1fc",
+      selfText: "#244e63",
+      characterBackground: "#fffdf8",
+      characterText: "#262d31",
+    }),
   });
 
   const FONT_LIMITS = Object.freeze({
@@ -30,11 +36,21 @@
     return Math.min(max, Math.max(min, Math.round(number)));
   }
 
+  function normalizeColor(value, fallback) {
+    if (typeof value !== "string") return fallback;
+    const normalized = value.trim().toLowerCase();
+    return /^#[0-9a-f]{6}$/.test(normalized) ? normalized : fallback;
+  }
+
   function sanitize(value) {
     const source = value && typeof value === "object" ? value : {};
     const backgrounds =
       source.backgrounds && typeof source.backgrounds === "object"
         ? source.backgrounds
+        : {};
+    const chatColors =
+      source.chatColors && typeof source.chatColors === "object"
+        ? source.chatColors
         : {};
     const pickImageId = (key) =>
       typeof backgrounds[key] === "string" ? backgrounds[key].trim().slice(0, 200) : "";
@@ -58,6 +74,24 @@
         FONT_LIMITS.chat.max,
         DEFAULTS.chatBubbleFontSize,
       ),
+      chatColors: {
+        selfBackground: normalizeColor(
+          chatColors.selfBackground,
+          DEFAULTS.chatColors.selfBackground,
+        ),
+        selfText: normalizeColor(
+          chatColors.selfText,
+          DEFAULTS.chatColors.selfText,
+        ),
+        characterBackground: normalizeColor(
+          chatColors.characterBackground,
+          DEFAULTS.chatColors.characterBackground,
+        ),
+        characterText: normalizeColor(
+          chatColors.characterText,
+          DEFAULTS.chatColors.characterText,
+        ),
+      },
     };
   }
 

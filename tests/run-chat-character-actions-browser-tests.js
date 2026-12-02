@@ -286,7 +286,7 @@ function buildInjectedScript() {
     if (url.pathname === "/api/health") {
       return new Response(JSON.stringify({
         ok: true,
-        build: "20261201-07",
+        build: "20261202-01",
         service: "character-actions-browser-test"
       }), {
         status: 200,

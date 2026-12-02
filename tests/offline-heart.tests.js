@@ -82,6 +82,32 @@ async function run() {
   assert.doesNotMatch(prompt, /已被撤回的旧剧情|失败剧情/);
   assert.match(prompt, /只输出一个 JSON 对象/);
 
+  const longPersona = "P".repeat(35000);
+  const longUserProfile = "U".repeat(5000);
+  const longWorldBook = "W".repeat(13000);
+  const longContextResult = buildOfflineHeartMessages({
+    roleId: "role-offline-long",
+    characterName: "长篇角色",
+    persona: longPersona,
+    userProfile: {
+      name: "长篇用户",
+      persona: longUserProfile,
+    },
+    worldBook: {
+      name: "长篇世界书",
+      content: longWorldBook,
+    },
+    messages: [{ role: "assistant", content: "她合上了书。" }],
+    narrative: "窗外下起了细雨。",
+  });
+  assert.equal(longContextResult.ok, true);
+  const longContextPrompt = longContextResult.messages
+    .map((message) => message.content)
+    .join("\n");
+  assert.ok(longContextPrompt.includes(longPersona));
+  assert.ok(longContextPrompt.includes(longUserProfile));
+  assert.ok(longContextPrompt.includes(longWorldBook));
+
   assert.deepEqual(parseOfflineHeartReply(
     '{"emotion":"开心","thought":"终于等到这句话了。"}',
   ), {

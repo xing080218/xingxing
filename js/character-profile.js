@@ -16,7 +16,6 @@
   const MIN_CONSECUTIVE_MESSAGES = 1;
   const MAX_CONSECUTIVE_MESSAGES = 10;
   const MAX_CHARACTER_NAME_LENGTH = 24;
-  const MAX_PERSONA_LENGTH = 30000;
   const defaultCharacter = Object.freeze({
     id: PRIMARY_CHARACTER_ID,
     name: "小雾",
@@ -67,7 +66,7 @@
         : fallback.name;
     const persona =
       typeof source.persona === "string" && source.persona.trim()
-        ? source.persona.trim().slice(0, MAX_PERSONA_LENGTH)
+        ? source.persona.trim()
         : fallback.persona;
     const avatarId = normalizeStableId(source.avatarId);
     const chatBackgroundImageId = normalizeStableId(source.chatBackgroundImageId);
@@ -145,7 +144,6 @@
     MIN_CONSECUTIVE_MESSAGES,
     MAX_CONSECUTIVE_MESSAGES,
     MAX_CHARACTER_NAME_LENGTH,
-    MAX_PERSONA_LENGTH,
     defaultCharacter,
     normalizeStableId,
     normalizeMaxConsecutiveMessages,

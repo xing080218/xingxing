@@ -1665,7 +1665,7 @@ function normalizeLegacyCharacter(value) {
       : defaultCharacter.name;
   const persona =
     typeof source.persona === "string" && source.persona.trim()
-      ? source.persona.trim().slice(0, characterProfile.MAX_PERSONA_LENGTH)
+      ? source.persona.trim()
       : defaultCharacter.persona;
   const avatar =
     typeof source.avatar === "string" && source.avatar.trim()
@@ -3585,7 +3585,7 @@ async function saveCharacter(event) {
       {
         id: characterId,
         name: name.slice(0, 24),
-        persona: persona.slice(0, characterProfile.MAX_PERSONA_LENGTH),
+        persona,
         avatarId: hasAvatar ? previousCharacter?.avatarId || "" : "",
         chatBackgroundImageId: hasChatBackground
           ? previousCharacter?.chatBackgroundImageId || ""

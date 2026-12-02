@@ -148,7 +148,7 @@
       throw new Error("朋友圈线程请求缺少角色资料。");
     }
 
-    const persona = cleanText(character.persona, 30000);
+    const persona = cleanText(character.persona);
     if (!persona) {
       throw new Error("角色人设为空，无法生成朋友圈评论回复。");
     }
@@ -196,13 +196,13 @@
     if (worldBook?.name && worldBook?.content) {
       body.worldBook = {
         name: cleanText(worldBook.name, 200),
-        content: cleanText(worldBook.content, 30000),
+        content: cleanText(worldBook.content),
       };
     }
     if (userProfile?.name && userProfile?.persona) {
       body.userProfile = {
         name: cleanText(userProfile.name, 120),
-        persona: cleanText(userProfile.persona, 30000),
+        persona: cleanText(userProfile.persona),
       };
     }
     const safeMemoryContext = cleanText(

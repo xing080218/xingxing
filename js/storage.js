@@ -474,7 +474,7 @@
           : "未分类",
       content:
         typeof source.content === "string"
-          ? source.content.trim().slice(0, 12000)
+          ? source.content.trim()
           : "",
       createdAt: Number.isFinite(Number(source.createdAt))
         ? Number(source.createdAt)

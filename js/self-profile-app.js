@@ -148,7 +148,7 @@
   function updatePersonaCount() {
     const count = Array.from(elements["self-profile-persona"].value).length;
     elements["self-profile-persona-count"].textContent =
-      `${count} / ${model.MAX_PERSONA_LENGTH}`;
+      `已输入 ${count} 字`;
   }
 
   function revokeListAvatarUrls() {

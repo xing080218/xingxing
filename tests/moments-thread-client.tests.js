@@ -161,6 +161,28 @@ function testRequestValidationAndResponseGeneration() {
       ),
     /角色/iu,
   );
+  const longPersona = "P".repeat(35000);
+  const longUserProfile = "U".repeat(5000);
+  const longWorldBook = "W".repeat(13000);
+  const longBody = client.buildRequestBody(
+    buildOptions({
+      character: {
+        ...createCharacter(),
+        persona: longPersona,
+      },
+      userProfile: {
+        name: "我",
+        persona: longUserProfile,
+      },
+      worldBook: {
+        name: "星海世界",
+        content: longWorldBook,
+      },
+    }),
+  );
+  assert.equal(longBody.persona, longPersona);
+  assert.equal(longBody.userProfile.persona, longUserProfile);
+  assert.equal(longBody.worldBook.content, longWorldBook);
 }
 
 async function testGenerateReplyUsesPlainTextEndpoint() {

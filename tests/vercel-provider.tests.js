@@ -201,20 +201,14 @@ async function run() {
     "Chat output rules must not require XML tags.",
   );
 
-  const maximumPersona = buildChatMessages({
+  const longPersona = "文".repeat(35000);
+  const characterWithLongPersona = buildChatMessages({
     characterName: "占位角色",
-    persona: "文".repeat(30000),
+    persona: longPersona,
     messages: [{ role: "user", content: "你好" }],
   });
-  assert.equal(maximumPersona.ok, true);
-  const oversizedPersona = buildChatMessages({
-    characterName: "占位角色",
-    persona: "文".repeat(30001),
-    messages: [{ role: "user", content: "你好" }],
-  });
-  assert.equal(oversizedPersona.ok, false);
-  assert.equal(oversizedPersona.error.code, "persona_too_long");
-  assert.match(oversizedPersona.error.message, /30000/);
+  assert.equal(characterWithLongPersona.ok, true);
+  assert.ok(characterWithLongPersona.messages[0].content.includes(longPersona));
 
   const withInjectedSystemMessages = buildChatMessages({
     characterName: "占位角色",
@@ -351,7 +345,6 @@ async function run() {
     { name: "", persona: "用户人设" },
     { name: "名".repeat(25), persona: "用户人设" },
     { name: "占位用户", persona: "" },
-    { name: "占位用户", persona: "文".repeat(4001) },
   ]) {
     const invalid = buildChatMessages({
       characterName: "占位角色",
@@ -371,7 +364,6 @@ async function run() {
     {},
     { name: "世界书", content: "" },
     { name: "名".repeat(81), content: "内容" },
-    { name: "世界书", content: "文".repeat(12001) },
   ]) {
     const invalid = buildChatMessages({
       characterName: "占位角色",

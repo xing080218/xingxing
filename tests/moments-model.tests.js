@@ -150,6 +150,56 @@ function runTests() {
     [],
     "Legacy Moments must receive an empty interaction list.",
   );
+  assert.equal(
+    normalized.moments.find((moment) => moment.id === "one").authorType,
+    model.AUTHOR_TYPE.USER,
+    "Legacy Moments must remain authored by the user.",
+  );
+  assert.equal(
+    normalized.moments.find((moment) => moment.id === "one").authorName,
+    "我",
+  );
+
+  const characterMoment = model.createCharacterMoment(
+    "角色自己发布的朋友圈",
+    {
+      id: "character-author",
+      name: "占位角色",
+      avatarId: "avatar-character-author",
+    },
+    {
+      id: "moment-character-author",
+      now: 5000,
+    },
+  );
+  assert.equal(characterMoment.authorType, model.AUTHOR_TYPE.CHARACTER);
+  assert.equal(characterMoment.authorId, "character-author");
+  assert.equal(characterMoment.authorName, "占位角色");
+  assert.equal(
+    characterMoment.authorAvatarId,
+    "avatar-character-author",
+  );
+  assert.deepEqual(characterMoment.interactions, []);
+
+  const batchData = model.addMoments(normalized, [
+    characterMoment,
+    model.createCharacterMoment(
+      "另一位角色发布的朋友圈",
+      {
+        id: "character-author-two",
+        name: "另一位角色",
+      },
+      {
+        id: "moment-character-author-two",
+        now: 5001,
+      },
+    ),
+  ]);
+  assert.deepEqual(
+    batchData.moments.slice(0, 2).map((moment) => moment.id),
+    ["moment-character-author-two", "moment-character-author"],
+  );
+  assert.equal(batchData.version, model.VERSION);
 
   let interactionData = model.addMoment(
     { moments: [] },

@@ -67,27 +67,34 @@
     }
 
     let changed = false;
-    const moments = value.moments.map((moment) => {
-      if (
-        !moment ||
-        typeof moment !== "object" ||
-        !Array.isArray(moment.interactions)
-      ) {
-        return moment;
-      }
+    const moments = value.moments
+      .map((moment) => {
+        if (!moment || typeof moment !== "object") return moment;
 
-      const interactions = moment.interactions.filter(
-        (interaction) =>
-          !recordMatchesId(interaction, "characterId", id),
-      );
-      if (interactions.length === moment.interactions.length) return moment;
+        const isAuthoredByCharacter =
+          moment.authorType === "character" &&
+          recordMatchesId(moment, "authorId", id);
+        if (isAuthoredByCharacter) {
+          changed = true;
+          return null;
+        }
+        if (!Array.isArray(moment.interactions)) return moment;
 
-      changed = true;
-      return {
-        ...moment,
-        interactions,
-      };
-    });
+        const interactions = moment.interactions.filter(
+          (interaction) =>
+            !recordMatchesId(interaction, "characterId", id),
+        );
+        if (interactions.length === moment.interactions.length) {
+          return moment;
+        }
+
+        changed = true;
+        return {
+          ...moment,
+          interactions,
+        };
+      })
+      .filter(Boolean);
 
     return changed ? { ...value, moments } : value;
   }

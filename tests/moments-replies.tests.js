@@ -67,7 +67,7 @@ function createLegacyData() {
 
 function testModelMigrationAndValidation() {
   const migrated = model.normalizeMomentData(createLegacyData());
-  assert.equal(migrated.version, 5);
+  assert.equal(migrated.version, 6);
   assert.equal(migrated.moments.length, 1);
   assert.equal(migrated.moments[0].content, "A legacy Moment");
   assert.deepEqual(migrated.moments[0].imageIds, ["photo-legacy"]);

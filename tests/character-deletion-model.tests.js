@@ -64,6 +64,30 @@ const momentsData = {
       content: "另一条朋友圈",
       interactions: [],
     },
+    {
+      id: "moment-authored-by-deleted-character",
+      authorType: "character",
+      authorId: characterId,
+      authorName: "要删除的角色",
+      authorAvatarId: "avatar-delete",
+      content: "角色自己发布的朋友圈。",
+      imageIds: [],
+      interactions: [],
+      createdAt: 3000,
+      updatedAt: 3000,
+    },
+    {
+      id: "moment-authored-by-kept-character",
+      authorType: "character",
+      authorId: "character-keep",
+      authorName: "保留角色",
+      authorAvatarId: "avatar-keep",
+      content: "保留角色自己发布的朋友圈。",
+      imageIds: [],
+      interactions: [],
+      createdAt: 3100,
+      updatedAt: 3100,
+    },
   ],
 };
 const nextMomentsData = model.removeCharacterFromMomentData(
@@ -80,6 +104,15 @@ assert.deepEqual(
     (interaction) => interaction.characterId,
   ),
   ["character-keep"],
+);
+assert.deepEqual(
+  nextMomentsData.moments.map((moment) => moment.id),
+  [
+    "moment-1",
+    "moment-2",
+    "moment-authored-by-kept-character",
+  ],
+  "Only Moments authored by the deleted character must be removed.",
 );
 assert.equal(
   momentsData.moments[0].interactions.length,

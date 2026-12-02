@@ -382,7 +382,7 @@
     const interactions =
       post.authorType === root.PocketLabMomentsModel.AUTHOR_TYPE.USER
         ? createInteractionsPanel(post)
-        : null;
+        : createCharacterThreadPanel(post);
     if (interactions) article.append(interactions);
     return article;
   }
@@ -622,6 +622,31 @@
     });
 
     return panel;
+  }
+
+  function createCharacterThreadPanel(post) {
+    const interactions = (
+      Array.isArray(post.interactions) ? post.interactions : []
+    ).filter((interaction) =>
+      root.PocketLabMomentsModel.isCharacterAuthorThread(
+        post,
+        interaction,
+      ),
+    );
+    if (!interactions.length) return null;
+
+    const panel = root.document.createElement("section");
+    panel.className = "moment-character-thread";
+    panel.dataset.threadType = "character-moment";
+    panel.setAttribute(
+      "aria-label",
+      `${post.authorName || "角色"}的朋友圈回复`,
+    );
+    interactions.slice(0, 1).forEach((interaction) => {
+      const thread = state.replyUi?.createThread(post, interaction);
+      if (thread) panel.append(thread);
+    });
+    return panel.childElementCount ? panel : null;
   }
 
   function createInteractionKey(momentId, characterId) {

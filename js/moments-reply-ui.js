@@ -63,21 +63,32 @@
   }
 
   function createThread(post, interaction) {
-    if (!interaction?.comment) return null;
+    const isCharacterMomentThread =
+      state.model.isCharacterAuthorThread?.(post, interaction) === true;
+    if (!interaction?.comment && !isCharacterMomentThread) return null;
     const key = createKey(post.id, interaction.characterId);
     const thread = root.document.createElement("div");
     thread.className = "moment-comment-thread";
+    thread.classList.toggle(
+      "is-character-moment-thread",
+      isCharacterMomentThread,
+    );
     thread.dataset.momentId = post.id;
     thread.dataset.characterId = interaction.characterId;
+    thread.dataset.threadType = isCharacterMomentThread
+      ? "character-moment"
+      : "character-comment";
 
-    const comment = root.document.createElement("p");
-    comment.className = "moment-comment";
-    const name = root.document.createElement("strong");
-    name.textContent = interaction.characterName || "角色";
-    const copy = root.document.createElement("span");
-    copy.textContent = interaction.comment;
-    comment.append(name, copy);
-    thread.append(comment);
+    if (interaction.comment) {
+      const comment = root.document.createElement("p");
+      comment.className = "moment-comment";
+      const name = root.document.createElement("strong");
+      name.textContent = interaction.characterName || "角色";
+      const copy = root.document.createElement("span");
+      copy.textContent = interaction.comment;
+      comment.append(name, copy);
+      thread.append(comment);
+    }
 
     const replies = Array.isArray(interaction.replies)
       ? interaction.replies
@@ -85,7 +96,10 @@
     if (replies.length) {
       const replyList = root.document.createElement("div");
       replyList.className = "moment-comment-replies";
-      replyList.setAttribute("aria-label", "评论回复记录");
+      replyList.setAttribute(
+        "aria-label",
+        isCharacterMomentThread ? "朋友圈回复记录" : "评论回复记录",
+      );
       replies.forEach((reply) => {
         const row = createReplyRow(post, interaction, reply);
         if (row) replyList.append(row);
@@ -105,7 +119,9 @@
     toggle.setAttribute("aria-expanded", String(isOpen));
     toggle.setAttribute(
       "aria-label",
-      `回复${interaction.characterName || "角色"}的评论`,
+      isCharacterMomentThread
+        ? `回复${interaction.characterName || "角色"}的朋友圈`
+        : `回复${interaction.characterName || "角色"}的评论`,
     );
     toggle.textContent = isOpen ? "收起" : "回复";
     actions.append(toggle);
@@ -209,10 +225,15 @@
   }
 
   function createComposer(post, interaction, key) {
+    const isCharacterMomentThread =
+      state.model.isCharacterAuthorThread?.(post, interaction) === true;
     const composer = root.document.createElement("div");
     composer.className = "moment-reply-composer";
     composer.dataset.momentId = post.id;
     composer.dataset.characterId = interaction.characterId;
+    composer.dataset.threadType = isCharacterMomentThread
+      ? "character-moment"
+      : "character-comment";
 
     const input = root.document.createElement("textarea");
     input.className = "moment-reply-input";
@@ -223,7 +244,9 @@
     input.placeholder = `回复${interaction.characterName || "角色"}…`;
     input.setAttribute(
       "aria-label",
-      `回复${interaction.characterName || "角色"}的评论`,
+      isCharacterMomentThread
+        ? `回复${interaction.characterName || "角色"}的朋友圈`
+        : `回复${interaction.characterName || "角色"}的评论`,
     );
     input.value = state.drafts.get(key) || "";
     composer.append(input);
@@ -552,7 +575,10 @@
     (Array.isArray(posts) ? posts : []).forEach((post) => {
       (Array.isArray(post.interactions) ? post.interactions : []).forEach(
         (interaction) => {
-          if (interaction.comment) {
+          if (
+            interaction.comment ||
+            state.model.isCharacterAuthorThread?.(post, interaction)
+          ) {
             validKeys.add(createKey(post.id, interaction.characterId));
           }
           (

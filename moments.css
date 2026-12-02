@@ -165,6 +165,25 @@
   border-top: 1px solid rgba(193, 220, 232, 0.72);
 }
 
+.moment-character-thread {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(193, 220, 232, 0.72);
+}
+
+.moment-comment-thread.is-character-moment-thread {
+  gap: 7px;
+  min-width: 0;
+}
+
+.moment-comment-thread.is-character-moment-thread .moment-comment-replies {
+  margin-left: 0;
+  padding-left: 9px;
+}
+
 .moment-likes {
   display: flex;
   align-items: flex-start;
@@ -865,6 +884,10 @@
   }
 
   .moment-interactions {
+    gap: 8px;
+  }
+
+  .moment-character-thread {
     gap: 8px;
   }
 

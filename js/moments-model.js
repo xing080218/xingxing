@@ -294,6 +294,41 @@
     return [...byCharacterId.values()];
   }
 
+  function isCharacterAuthorThread(moment, interaction) {
+    return Boolean(
+      moment?.authorType === AUTHOR_TYPE.CHARACTER &&
+        normalizeStableId(moment.authorId) &&
+        normalizeStableId(moment.authorId) ===
+          normalizeStableId(interaction?.characterId),
+    );
+  }
+
+  function ensureCharacterAuthorThread(moment, interactions, now) {
+    if (moment.authorType !== AUTHOR_TYPE.CHARACTER) return interactions;
+    const existing = interactions.find((interaction) =>
+      isCharacterAuthorThread(moment, interaction),
+    );
+    const authorThread = normalizeInteraction(
+      {
+        ...(existing || {}),
+        characterId: moment.authorId,
+        characterName: moment.authorName,
+        liked: false,
+        comment: "",
+        status: INTERACTION_STATUS.SENT,
+        error: null,
+        replies: existing?.replies || [],
+        createdAt: existing?.createdAt ?? moment.createdAt,
+        updatedAt: existing?.updatedAt ?? moment.updatedAt,
+      },
+      now,
+    );
+    if (!existing) return [...interactions, authorThread];
+    return interactions.map((interaction) =>
+      interaction === existing ? authorThread : interaction,
+    );
+  }
+
   function normalizeMoment(value, now = Date.now()) {
     const source = value && typeof value === "object" ? value : {};
     const authorId = normalizeStableId(source.authorId);
@@ -301,7 +336,7 @@
       source.authorType === AUTHOR_TYPE.CHARACTER && authorId
         ? AUTHOR_TYPE.CHARACTER
         : AUTHOR_TYPE.USER;
-    return {
+    const moment = {
       id: normalizeStableId(source.id),
       authorType,
       authorId: authorType === AUTHOR_TYPE.CHARACTER ? authorId : "",
@@ -317,8 +352,13 @@
       imageIds: normalizeImageIds(source.imageIds),
       createdAt: normalizeTimestamp(source.createdAt, now),
       updatedAt: normalizeTimestamp(source.updatedAt, now),
-      interactions: normalizeInteractions(source.interactions, now),
     };
+    moment.interactions = ensureCharacterAuthorThread(
+      moment,
+      normalizeInteractions(source.interactions, now),
+      now,
+    );
+    return moment;
   }
 
   function sortMoments(records) {
@@ -485,7 +525,7 @@
     }
 
     const now = normalizeTimestamp(options.now, Date.now());
-    return {
+    return normalizeMoment({
       id: normalizeStableId(options.id) || createId(now),
       authorType: AUTHOR_TYPE.CHARACTER,
       authorId,
@@ -496,7 +536,7 @@
       createdAt: now,
       updatedAt: now,
       interactions: [],
-    };
+    }, now);
   }
 
   function addMoment(data, moment) {
@@ -679,7 +719,10 @@
         if (interaction.characterId !== normalizedCharacterId) {
           return interaction;
         }
-        if (!interaction.comment) {
+        if (
+          !interaction.comment &&
+          !isCharacterAuthorThread(moment, interaction)
+        ) {
           throw new Error("这条角色评论已经不存在。");
         }
         foundInteraction = true;
@@ -955,6 +998,7 @@
     validateReply,
     normalizeInteraction,
     normalizeInteractions,
+    isCharacterAuthorThread,
     normalizeMoment,
     normalizeMomentData,
     sortMoments,

@@ -12,11 +12,15 @@
   }
 })(typeof globalThis !== "undefined" ? globalThis : this, () => {
   const APP_DATA_ID = "moments.v1";
-  const VERSION = 5;
+  const VERSION = 6;
   const MAX_CONTENT_LENGTH = 2000;
   const MAX_IMAGE_COUNT = 9;
   const MAX_COMMENT_LENGTH = 600;
   const MAX_REPLY_LENGTH = 600;
+  const AUTHOR_TYPE = Object.freeze({
+    USER: "user",
+    CHARACTER: "character",
+  });
   const INTERACTION_STATUS = Object.freeze({
     PENDING: "pending",
     SENT: "sent",
@@ -43,6 +47,12 @@
   function normalizeTimestamp(value, fallback) {
     const timestamp = Number(value);
     return Number.isFinite(timestamp) && timestamp >= 0 ? timestamp : fallback;
+  }
+
+  function normalizeAuthorName(value, fallback) {
+    const normalized =
+      typeof value === "string" ? value.trim().slice(0, 120) : "";
+    return normalized || fallback;
   }
 
   function normalizeContent(value) {
@@ -286,8 +296,23 @@
 
   function normalizeMoment(value, now = Date.now()) {
     const source = value && typeof value === "object" ? value : {};
+    const authorId = normalizeStableId(source.authorId);
+    const authorType =
+      source.authorType === AUTHOR_TYPE.CHARACTER && authorId
+        ? AUTHOR_TYPE.CHARACTER
+        : AUTHOR_TYPE.USER;
     return {
       id: normalizeStableId(source.id),
+      authorType,
+      authorId: authorType === AUTHOR_TYPE.CHARACTER ? authorId : "",
+      authorName: normalizeAuthorName(
+        source.authorName,
+        authorType === AUTHOR_TYPE.CHARACTER ? "角色" : "我",
+      ),
+      authorAvatarId:
+        authorType === AUTHOR_TYPE.CHARACTER
+          ? normalizeStableId(source.authorAvatarId)
+          : "",
       content: normalizeContent(source.content),
       imageIds: normalizeImageIds(source.imageIds),
       createdAt: normalizeTimestamp(source.createdAt, now),
@@ -431,8 +456,43 @@
     const id = normalizeStableId(options.id) || createId(now);
     return {
       id,
+      authorType: AUTHOR_TYPE.USER,
+      authorId: "",
+      authorName: "我",
+      authorAvatarId: "",
       content: validation.content,
       imageIds: validation.imageIds,
+      createdAt: now,
+      updatedAt: now,
+      interactions: [],
+    };
+  }
+
+  function createCharacterMoment(value, character, options = {}) {
+    const validation = validateMoment(value, []);
+    if (!validation.ok) {
+      const error = new Error(validation.error);
+      error.code = "INVALID_MOMENT_CONTENT";
+      throw error;
+    }
+
+    const authorId = normalizeStableId(character?.id);
+    const authorName = normalizeAuthorName(character?.name, "");
+    if (!authorId || !authorName) {
+      const error = new Error("角色朋友圈缺少稳定的角色编号或名字。");
+      error.code = "INVALID_MOMENT_AUTHOR";
+      throw error;
+    }
+
+    const now = normalizeTimestamp(options.now, Date.now());
+    return {
+      id: normalizeStableId(options.id) || createId(now),
+      authorType: AUTHOR_TYPE.CHARACTER,
+      authorId,
+      authorName,
+      authorAvatarId: normalizeStableId(character?.avatarId),
+      content: validation.content,
+      imageIds: [],
       createdAt: now,
       updatedAt: now,
       interactions: [],
@@ -451,6 +511,26 @@
     return normalizeMomentData({
       version: VERSION,
       moments: [normalizedMoment, ...normalizedData.moments],
+    });
+  }
+
+  function addMoments(data, moments) {
+    const additions = (Array.isArray(moments) ? moments : []).map(
+      (moment) => normalizeMoment(moment),
+    );
+    additions.forEach((moment) => {
+      if (
+        !moment.id ||
+        (!moment.content && !moment.imageIds.length)
+      ) {
+        throw new Error("朋友圈记录缺少稳定编号、正文或照片。");
+      }
+    });
+    if (!additions.length) return normalizeMomentData(data);
+    const normalizedData = normalizeMomentData(data);
+    return normalizeMomentData({
+      version: VERSION,
+      moments: [...additions, ...normalizedData.moments],
     });
   }
 
@@ -825,6 +905,7 @@
     MAX_IMAGE_COUNT,
     MAX_COMMENT_LENGTH,
     MAX_REPLY_LENGTH,
+    AUTHOR_TYPE,
     INTERACTION_STATUS,
     REPLY_AUTHOR,
     REPLY_STATUS,
@@ -849,7 +930,9 @@
     createReply,
     createCharacterReplyPlaceholder,
     addMoment,
+    addMoments,
     getMoment,
+    createCharacterMoment,
     createInteraction,
     addInteractions,
     updateInteraction,

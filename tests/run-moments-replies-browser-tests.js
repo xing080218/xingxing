@@ -583,6 +583,35 @@ async function run() {
     await unlockApp(cdp);
     await openMoments(cdp);
 
+    const momentActions = await cdp.evaluate(`
+      (() => {
+        const group = document.querySelector(".moments-actions");
+        const buttons = group
+          ? [...group.querySelectorAll("button")].filter(
+              (button) => getComputedStyle(button).display !== "none"
+            )
+          : [];
+        return {
+          visible:
+            Boolean(group) &&
+            !group.classList.contains("is-hidden") &&
+            group.getBoundingClientRect().width > 0,
+          buttonCount: buttons.length,
+          sameRow:
+            buttons.length === 2 &&
+            Math.abs(
+              buttons[0].getBoundingClientRect().top -
+              buttons[1].getBoundingClientRect().top
+            ) <= 1
+        };
+      })()
+    `);
+    assert.deepEqual(momentActions, {
+      visible: true,
+      buttonCount: 2,
+      sameRow: true,
+    });
+
     await openReplyComposer(cdp);
     await sendReply(cdp, FIRST_REPLY);
     await waitForValue(
@@ -736,7 +765,7 @@ async function run() {
         };
       })()
     `);
-    assert.equal(persisted.version, 5);
+    assert.equal(persisted.version, 6);
     assert.equal(persisted.replies.length, 4);
     assert.deepEqual(
       persisted.replies
@@ -765,18 +794,110 @@ async function run() {
       "Character replies must keep their user reply reference.",
     );
 
+    await cdp.evaluate(
+      `document.getElementById("refresh-character-moments").click()`,
+    );
+    await waitForValue(
+      cdp,
+      `document.querySelector(
+        '.moments-generation-notice[data-state="success"]'
+      )?.textContent.includes("所有角色已更新朋友圈")`,
+      "character Moments generation success",
+    );
+    await waitForValue(
+      cdp,
+      `Boolean(document.querySelector(
+        '.moment-card[data-author-type="character"] .moment-content'
+      ))`,
+      "generated character Moment card",
+    );
+    const generatedMoment = await cdp.evaluate(`
+      (() => {
+        const card = document.querySelector(
+          '.moment-card[data-author-type="character"]'
+        );
+        return {
+          authorName:
+            card?.querySelector(".moment-author-copy strong")?.textContent || "",
+          content:
+            card?.querySelector(".moment-content")?.textContent || "",
+          hasReplyControls: Boolean(
+            card?.querySelector("[data-moment-reply-toggle]")
+          )
+        };
+      })()
+    `);
+    assert.deepEqual(generatedMoment, {
+      authorName: "Reply Test Role",
+      content: RETRY_CHARACTER_REPLY,
+      hasReplyControls: false,
+    });
+    const generatedPersisted = await cdp.evaluate(`
+      (async () => {
+        const record = await window.PocketLabStorage.getAppData("moments.v1");
+        const data = record?.data || {};
+        const moment = (data.moments || []).find(
+          (entry) =>
+            entry.authorType === "character" &&
+            entry.authorId === ${JSON.stringify(CHARACTER_ID)}
+        );
+        return {
+          version: data.version,
+          authorName: moment?.authorName || "",
+          content: moment?.content || "",
+          interactionCount: moment?.interactions?.length || 0
+        };
+      })()
+    `);
+    assert.deepEqual(generatedPersisted, {
+      version: 6,
+      authorName: "Reply Test Role",
+      content: RETRY_CHARACTER_REPLY,
+      interactionCount: 0,
+    });
+
+    await cdp.send("Page.reload", { ignoreCache: true });
+    await waitForValue(
+      cdp,
+      `Boolean(
+        window.PocketLabStorage &&
+        document.getElementById("bootstrap-status")?.classList.contains("is-hidden")
+      )`,
+      "refresh after character Moment generation",
+      30000,
+    );
+    await unlockApp(cdp);
+    await openMoments(cdp);
+    await waitForValue(
+      cdp,
+      `document.querySelector(
+        '.moment-card[data-author-type="character"] .moment-content'
+      )?.textContent.includes(${JSON.stringify(RETRY_CHARACTER_REPLY)})`,
+      "persisted generated character Moment",
+    );
+    await sleep(1300);
+    const generationScreenshot = await captureScreenshot(
+      cdp,
+      "moments-character-generation-mobile.png",
+    );
+
     await setViewport(cdp, 1280, 900, false);
     const desktopLayout = await cdp.evaluate(`
       (() => ({
         documentFits:
           document.documentElement.scrollWidth <= window.innerWidth + 1,
         replyCount:
-          document.querySelectorAll(".moment-comment-reply").length
+          document.querySelectorAll(".moment-comment-reply").length,
+        characterMomentCount:
+          document.querySelectorAll(
+            '.moment-card[data-author-type="character"]'
+          ).length
       }))()
     `);
     assert.deepEqual(desktopLayout, {
       documentFits: true,
       replyCount: 4,
+      characterMomentCount: 2,
     });
     const desktopScreenshot = await captureScreenshot(
       cdp,
@@ -789,7 +910,7 @@ async function run() {
       `Browser errors: ${cdp.errors.join(" | ")}`,
     );
     console.log(
-      `Moments reply browser tests passed. Screenshots: ${mobileScreenshot}, ${desktopScreenshot}`,
+      `Moments browser tests passed. Screenshots: ${mobileScreenshot}, ${generationScreenshot}, ${desktopScreenshot}`,
     );
   } finally {
     if (cdp) cdp.close();

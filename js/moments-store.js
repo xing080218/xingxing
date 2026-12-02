@@ -126,6 +126,28 @@
     });
   }
 
+  function publishCharacterMoments(momentsValue) {
+    return enqueue(async () => {
+      const moments = (Array.isArray(momentsValue) ? momentsValue : []).map(
+        (moment) => model.normalizeMoment(moment),
+      );
+      const data = await readStoredData();
+      if (!moments.length) {
+        return {
+          data,
+          moments: [],
+        };
+      }
+
+      const nextData = model.addMoments(data, moments);
+      await writeStoredData(nextData);
+      return {
+        data: nextData,
+        moments,
+      };
+    });
+  }
+
   function getImageBlobs(imageIds) {
     return enqueue(async () => {
       const ids = model.normalizeImageResourceIds(imageIds);
@@ -275,6 +297,7 @@
   root.PocketLabMomentsStore = Object.freeze({
     load,
     publish,
+    publishCharacterMoments,
     getImageBlobs,
     addInteractions,
     updateInteraction,

@@ -439,6 +439,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\provider-timeout
 - PowerShell 严格模式下不能直接读取 `ConvertFrom-Json` 结果里的可选字段；统一通过 `PSObject.Properties` 安全读取，并用空配置回归测试确认返回 400 和检查建议。
 - 手工代码修改使用补丁工具；批量格式化或机械拆分后再运行语法检查。
 - 终端命令统一使用 PowerShell，不切换到 Bash；脚本测试统一通过 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File` 启动，并显式传入项目目录和端口。
+- GitHub HTTPS 报 `SEC_E_NO_CREDENTIALS` 时，继续使用 Mingit，并在当前命令中显式启用 `http.sslBackend=openssl`、把 `http.sslCAInfo` 指向由项目 CA 与 Windows 根证书合并出的 `work/.tools/github-ca-bundle.pem`；凭证仍交给 GCM，禁止用 `http.sslVerify=false` 绕过证书校验。
 - `PATH` 中没有 Node 时，先定位本机 Node 22 安装目录，再用绝对路径调用 `node.exe` 和 `npm-cli.js`；不要据此判断项目本身启动失败。
 
 ### 设置页入口结构

@@ -3085,7 +3085,7 @@ function openDeleteCharacterConfirm() {
 
   clearDeleteCharacterConfirmError();
   elements["delete-character-confirm-message"].textContent =
-    `确定删除“${character.name}”吗？角色资料、聊天记录、记忆、短信和朋友圈互动都会被清理，删除后无法恢复。群聊会保留，但会移除这个角色。`;
+    `确定删除“${character.name}”吗？角色资料、聊天记录、记忆、短信、该角色发布的朋友圈及其朋友圈互动都会被清理，删除后无法恢复。群聊会保留，但会移除这个角色。`;
   elements["delete-character-confirm"].classList.remove("is-hidden");
   elements["delete-character-confirm"].setAttribute("aria-hidden", "false");
   window.setTimeout(() => elements["cancel-delete-character"].focus(), 40);
@@ -3191,7 +3191,7 @@ async function deleteEditingCharacter() {
     setLocalDataStatus(
       "success",
       "角色已删除",
-      `“${deletedCharacter.name}”的角色资料、聊天、记忆、短信和朋友圈互动已清理。`,
+      `“${deletedCharacter.name}”的角色资料、聊天、记忆、短信、角色朋友圈和朋友圈互动已清理。`,
       "群聊仍会保留，但成员列表已经移除这个角色。",
     );
     showToast(`“${deletedCharacter.name}”已删除。`);

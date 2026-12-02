@@ -15,6 +15,14 @@
       <select id="memory-role-select"></select>
       <p id="memory-counter"></p>
 
+      <section>
+        <h2 id="memory-threshold-title">Thresholds</h2>
+        <input id="memory-short-threshold" type="number" min="1" max="1000" value="20">
+        <input id="memory-long-threshold" type="number" min="1" max="1000" value="20">
+        <button id="save-memory-thresholds" type="button">Save</button>
+        <p id="memory-threshold-error" hidden></p>
+      </section>
+
       <section id="memory-feedback" hidden>
         <strong id="memory-feedback-title"></strong>
         <p id="memory-feedback-message"></p>
@@ -22,8 +30,10 @@
       </section>
 
       <span id="memory-short-count"></span>
+      <p id="memory-short-rule"></p>
       <div id="memory-short-list"></div>
       <span id="memory-long-count"></span>
+      <p id="memory-long-rule"></p>
       <div id="memory-long-list"></div>
     </section>
 
@@ -128,6 +138,7 @@
     <script src="../js/storage.js"></script>
     <script src="../js/memory-store.js"></script>
     <script src="../js/memory-api.js"></script>
+    <script src="../js/settings-store.js"></script>
     <script src="../js/chat-memory-service.js"></script>
     <script src="../js/memory-app.js"></script>
     <script>
@@ -230,6 +241,12 @@
         try {
           const nativeFetch = window.__nativeFetch;
           await window.PocketLabStorage.open();
+          window.localStorage.removeItem(
+            "pocket-lab-memory-short-threshold",
+          );
+          window.localStorage.removeItem(
+            "pocket-lab-memory-long-threshold",
+          );
           window.confirm = () => true;
           const app = window.PocketLabMemoryApp;
 
@@ -250,6 +267,12 @@
             "add-memory",
             "memory-role-select",
             "memory-counter",
+            "memory-short-threshold",
+            "memory-long-threshold",
+            "save-memory-thresholds",
+            "memory-threshold-error",
+            "memory-short-rule",
+            "memory-long-rule",
             "memory-feedback",
             "memory-feedback-title",
             "memory-feedback-message",
@@ -326,6 +349,61 @@
           let state = app.getState();
           assertEqual(state.roleId, "role-a", "initial role should be active");
           assertEqual(state.records.length, 0, "initial role should have no memories");
+          assertEqual(
+            state.thresholds.short,
+            20,
+            "short memory threshold should default to 20",
+          );
+          assertEqual(
+            state.thresholds.long,
+            20,
+            "long memory threshold should default to 20",
+          );
+
+          document.getElementById("memory-short-threshold").value = "4";
+          document.getElementById("memory-long-threshold").value = "3";
+          document.getElementById("save-memory-thresholds").click();
+          await waitFor(
+            () =>
+              app.getState().thresholds.short === 4 &&
+              app.getState().thresholds.long === 3,
+            "custom threshold save",
+          );
+          assertEqual(
+            window.localStorage.getItem(
+              "pocket-lab-memory-short-threshold",
+            ),
+            "4",
+            "short threshold should persist in local storage",
+          );
+          assertEqual(
+            window.localStorage.getItem(
+              "pocket-lab-memory-long-threshold",
+            ),
+            "3",
+            "long threshold should persist in local storage",
+          );
+          assert(
+            document
+              .getElementById("memory-short-rule")
+              .textContent.includes("4"),
+            "short memory rule copy should use the saved threshold",
+          );
+
+          document.getElementById("memory-short-threshold").value = "0";
+          document.getElementById("save-memory-thresholds").click();
+          assertEqual(
+            app.getState().thresholds.short,
+            4,
+            "invalid thresholds should not replace the saved value",
+          );
+          assert(
+            document
+              .getElementById("memory-threshold-error")
+              .textContent.includes("1 到 1000"),
+            "invalid thresholds should show a clear reason",
+          );
+          document.getElementById("memory-short-threshold").value = "4";
 
           addMemory({
             title: "Role A manual memory",
@@ -694,6 +772,7 @@
             "retry=ok",
             "errors=http,malformed,empty",
             "persistence=ok",
+            "thresholds=persisted",
           ].join(" ");
           result.textContent = passedText;
           document.title = passedText;

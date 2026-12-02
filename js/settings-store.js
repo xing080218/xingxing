@@ -1,12 +1,23 @@
 "use strict";
 
 (() => {
+  const defaultMemoryThresholds = Object.freeze({
+    short: 20,
+    long: 20,
+  });
+  const memoryThresholdBounds = Object.freeze({
+    min: 1,
+    max: 1000,
+  });
+
   const keys = Object.freeze({
     apiUrl: "pocket-lab-api-url",
     modelName: "pocket-lab-model-name",
     apiKey: "pocket-lab-api-key",
     connected: "pocket-lab-connected",
     activeCharacterId: "pocket-lab-active-character-id",
+    memoryShortThreshold: "pocket-lab-memory-short-threshold",
+    memoryLongThreshold: "pocket-lab-memory-long-threshold",
   });
 
   const legacyKeys = Object.freeze({
@@ -50,6 +61,43 @@
   function readText(storage, key) {
     const result = readRaw(storage, key);
     return result.error ? "" : result.value || "";
+  }
+
+  function parseMemoryThreshold(value) {
+    const raw = String(value ?? "").trim();
+    if (!/^\d+$/.test(raw)) return null;
+    const number = Number(raw);
+    if (
+      !Number.isInteger(number) ||
+      number < memoryThresholdBounds.min ||
+      number > memoryThresholdBounds.max
+    ) {
+      return null;
+    }
+    return number;
+  }
+
+  function normalizeMemoryThresholds(value) {
+    const source =
+      value && typeof value === "object" && !Array.isArray(value)
+        ? value
+        : {};
+    return {
+      short:
+        parseMemoryThreshold(source.short) ??
+        defaultMemoryThresholds.short,
+      long:
+        parseMemoryThreshold(source.long) ??
+        defaultMemoryThresholds.long,
+    };
+  }
+
+  function createThresholdValidationError(fieldLabel) {
+    const error = new TypeError(
+      `${fieldLabel}必须是 ${memoryThresholdBounds.min} 到 ${memoryThresholdBounds.max} 之间的整数。`,
+    );
+    error.name = "MemoryThresholdValidationError";
+    return error;
   }
 
   function writeRaw(storage, key, value) {
@@ -211,6 +259,8 @@
   window.PocketLabSettings = {
     keys,
     legacyKeys,
+    defaultMemoryThresholds,
+    memoryThresholdBounds,
 
     readApiSettings() {
       const localResult = resolveStorage("localStorage");
@@ -400,6 +450,73 @@
         String(characterId || "").trim(),
       );
     },
+
+    readMemoryThresholds() {
+      const localResult = resolveStorage("localStorage");
+      if (localResult.error) {
+        return {
+          ...defaultMemoryThresholds,
+          storageError: localResult.error,
+        };
+      }
+      const shortResult = readRaw(
+        localResult.storage,
+        keys.memoryShortThreshold,
+      );
+      const longResult = readRaw(
+        localResult.storage,
+        keys.memoryLongThreshold,
+      );
+      return {
+        ...normalizeMemoryThresholds({
+          short: shortResult.value,
+          long: longResult.value,
+        }),
+        storageError:
+          shortResult.error || longResult.error || null,
+      };
+    },
+
+    saveMemoryThresholds(thresholds) {
+      const localResult = resolveStorage("localStorage");
+      if (localResult.error) return localResult.error;
+
+      const shortThreshold = parseMemoryThreshold(thresholds?.short);
+      if (shortThreshold === null) {
+        return createThresholdValidationError("短期记忆条数");
+      }
+      const longThreshold = parseMemoryThreshold(thresholds?.long);
+      if (longThreshold === null) {
+        return createThresholdValidationError("长期记忆条数");
+      }
+
+      const snapshotResult = snapshotStorage(localResult.storage, [
+        keys.memoryShortThreshold,
+        keys.memoryLongThreshold,
+      ]);
+      if (snapshotResult.error) return snapshotResult.error;
+
+      const writeError = applyStorageChanges([
+        {
+          storage: localResult.storage,
+          key: keys.memoryShortThreshold,
+          value: String(shortThreshold),
+        },
+        {
+          storage: localResult.storage,
+          key: keys.memoryLongThreshold,
+          value: String(longThreshold),
+        },
+      ]);
+
+      return writeError
+        ? attachRollbackError(writeError, [
+            ...restoreSnapshot(localResult.storage, snapshotResult.snapshot),
+          ])
+        : null;
+    },
+
+    normalizeMemoryThresholds,
 
     readLegacyValue(key) {
       return readText(resolveStorage("localStorage").storage, key);

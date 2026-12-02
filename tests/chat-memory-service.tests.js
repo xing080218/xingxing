@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const {
   createChatMemoryService,
   DEFAULT_CONTEXT_LENGTH,
+  normalizeMemoryThresholds,
 } = require("../js/chat-memory-service");
 
 const config = Object.freeze({
@@ -172,12 +173,13 @@ function createMessage(roleId, index, overrides = {}) {
   };
 }
 
-function createTestService(storage, store, api) {
+function createTestService(storage, store, api, options = {}) {
   return createChatMemoryService({
     storage,
     memoryStore: store,
     memoryApi: api,
     now: () => 1000,
+    ...options,
   });
 }
 
@@ -374,6 +376,112 @@ async function runLongMemoryTest() {
   assert.equal(longRecords[0].status, "sent");
   assert.equal(calls.length, 1);
   assert.equal(calls[0].type, "long");
+}
+
+async function runCustomThresholdTests() {
+  const shortRoleId = "role-custom-short";
+  const shortStorage = createTestStorage();
+  const shortStore = createTestStore(shortStorage);
+  const shortCalls = [];
+  const shortApi = {
+    async requestSummary(request) {
+      shortCalls.push(request);
+      return { title: "自定义短期", summary: "达到自定义条数后生成。" };
+    },
+  };
+  let thresholds = { short: 5, long: 3 };
+  const shortService = createTestService(
+    shortStorage,
+    shortStore,
+    shortApi,
+    { getThresholds: () => thresholds },
+  );
+  const messages = Array.from({ length: 4 }, (_, index) =>
+    createMessage(shortRoleId, index),
+  );
+  shortStorage.seedMessages(shortRoleId, messages);
+
+  await shortService.syncMessages({
+    roleId: shortRoleId,
+    messages,
+    config,
+    replaceMissing: true,
+  });
+  await shortService.waitForIdle(shortRoleId);
+  assert.equal((await shortStore.listByRole(shortRoleId)).length, 0);
+
+  thresholds = { short: 4, long: 3 };
+  await shortService.sweepRole(shortRoleId, config);
+  await shortService.waitForIdle(shortRoleId);
+  const customShorts = (
+    await shortStore.listByRole(shortRoleId)
+  ).filter((record) => record.type === "short");
+  assert.equal(customShorts.length, 1);
+  assert.equal(customShorts[0].sourceMessageIds.length, 4);
+  assert.equal(shortCalls.length, 1);
+
+  const longRoleId = "role-custom-long";
+  const longStorage = createTestStorage();
+  const longStore = createTestStore(longStorage);
+  for (let index = 0; index < 2; index += 1) {
+    await longStore.createMemory({
+      id: `custom-short-${index}`,
+      roleId: longRoleId,
+      type: "short",
+      title: `短期 ${index}`,
+      summary: `第 ${index} 条短期记忆。`,
+      status: "sent",
+      createTime: index,
+    });
+  }
+  const longCalls = [];
+  const longService = createTestService(
+    longStorage,
+    longStore,
+    {
+      async requestSummary(request) {
+        longCalls.push(request);
+        return { title: "自定义长期", summary: "达到自定义短期条数。" };
+      },
+    },
+    { thresholds: { short: 20, long: 3 } },
+  );
+
+  await longService.sweepRole(longRoleId, config);
+  await longService.waitForIdle(longRoleId);
+  assert.equal(
+    (await longStore.listByRole(longRoleId)).filter(
+      (record) => record.type === "long",
+    ).length,
+    0,
+  );
+
+  await longStore.createMemory({
+    id: "custom-short-2",
+    roleId: longRoleId,
+    type: "short",
+    title: "短期 2",
+    summary: "第 2 条短期记忆。",
+    status: "sent",
+    createTime: 2,
+  });
+  await longService.sweepRole(longRoleId, config);
+  await longService.waitForIdle(longRoleId);
+  const longRecords = (
+    await longStore.listByRole(longRoleId)
+  ).filter((record) => record.type === "long");
+  assert.equal(longRecords.length, 1);
+  assert.equal(longRecords[0].sourceMemoryIds.length, 3);
+  assert.equal(longCalls.length, 1);
+
+  assert.deepEqual(normalizeMemoryThresholds({ short: 0, long: 1001 }), {
+    short: 20,
+    long: 20,
+  });
+  assert.deepEqual(normalizeMemoryThresholds({ short: "7", long: "4" }), {
+    short: 7,
+    long: 4,
+  });
 }
 
 async function runConcurrentSweepTest() {
@@ -598,6 +706,7 @@ async function run() {
   await runRoleIsolationTest();
   await runFailedSummaryAndRetryTest();
   await runLongMemoryTest();
+  await runCustomThresholdTests();
   await runConcurrentSweepTest();
   await runDeletedPendingRegenerationTest();
   await runStaleSourceTests();

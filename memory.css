@@ -218,9 +218,9 @@
 }
 
 .memory-feedback[data-state="success"] {
-  border-color: rgba(35, 126, 95, 0.2);
-  color: #386554;
-  background: rgba(220, 241, 233, 0.86);
+  border-color: rgba(35, 96, 126, 0.2);
+  color: #385665;
+  background: rgba(220, 234, 241, 0.86);
 }
 
 .memory-feedback[data-state="error"] {
@@ -370,10 +370,10 @@
 
 .memory-status {
   padding: 3px 7px;
-  border: 1px solid rgba(51, 130, 99, 0.17);
+  border: 1px solid rgba(51, 104, 130, 0.17);
   border-radius: 999px;
-  color: #39705b;
-  background: rgba(221, 241, 232, 0.76);
+  color: #395e70;
+  background: rgba(221, 234, 241, 0.76);
   font-size: 8px;
   font-weight: 800;
 }
@@ -396,7 +396,7 @@
   padding: 4px 7px;
   border: 1px solid transparent;
   border-radius: 7px;
-  color: #426d5d;
+  color: #425f6d;
   background: transparent;
   font-size: 8px;
   font-weight: 750;
@@ -488,7 +488,7 @@
 
 .memory-modal-card select:focus {
   border-color: var(--jade);
-  box-shadow: 0 0 0 3px rgba(28, 117, 97, 0.12);
+  box-shadow: 0 0 0 3px rgba(28, 87, 117, 0.12);
 }
 
 .memory-modal-card .field.has-error select {

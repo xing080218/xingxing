@@ -76,7 +76,7 @@
 
 .self-profile-intro-copy p {
   margin: 0;
-  color: #737d78;
+  color: #737a7d;
   font-size: 9px;
   line-height: 1.65;
 }
@@ -98,10 +98,10 @@
   gap: 4px;
   margin-top: 13px;
   padding: 11px 12px;
-  border: 1px solid rgba(36, 132, 101, 0.2);
+  border: 1px solid rgba(36, 100, 132, 0.2);
   border-radius: 11px;
-  color: #315f50;
-  background: rgba(222, 244, 234, 0.76);
+  color: #31505f;
+  background: rgba(222, 237, 244, 0.76);
 }
 
 .self-profile-feedback[hidden] {
@@ -143,12 +143,12 @@
   border: 1px solid var(--line);
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.76);
-  box-shadow: 0 6px 16px rgba(52, 72, 64, 0.055);
+  box-shadow: 0 6px 16px rgba(52, 65, 72, 0.055);
 }
 
 .self-profile-card.is-active {
-  border-color: rgba(52, 113, 92, 0.36);
-  background: rgba(235, 247, 241, 0.9);
+  border-color: rgba(52, 93, 113, 0.36);
+  background: rgba(235, 243, 247, 0.9);
 }
 
 .self-profile-card-heading {
@@ -203,8 +203,8 @@
   flex: 0 0 auto;
   padding: 2px 6px;
   border-radius: 999px;
-  color: #28664f;
-  background: #d9eee2;
+  color: #285166;
+  background: #d9e7ee;
   font-size: 7px;
   font-weight: 800;
 }
@@ -219,7 +219,7 @@
   display: -webkit-box;
   overflow: hidden;
   margin: 0;
-  color: #5f6762;
+  color: #5f6467;
   font-size: 9px;
   line-height: 1.62;
   white-space: pre-line;
@@ -237,9 +237,9 @@
 .self-profile-card-actions button {
   min-height: 28px;
   padding: 5px 9px;
-  border: 1px solid rgba(71, 95, 87, 0.15);
+  border: 1px solid rgba(71, 87, 95, 0.15);
   border-radius: 8px;
-  color: #4f5d56;
+  color: #4f585d;
   background: rgba(255, 255, 255, 0.62);
   font: inherit;
   font-size: 8px;
@@ -252,9 +252,9 @@
 }
 
 .self-profile-card-actions .self-profile-current-action {
-  color: #28664f;
-  border-color: rgba(40, 102, 79, 0.2);
-  background: #e3f3ea;
+  color: #285166;
+  border-color: rgba(40, 81, 102, 0.2);
+  background: #e3eef3;
 }
 
 .self-profile-card-actions .is-danger {
@@ -268,7 +268,7 @@
   justify-items: center;
   gap: 7px;
   padding: 31px 18px;
-  border: 1px dashed rgba(52, 87, 76, 0.27);
+  border: 1px dashed rgba(52, 75, 87, 0.27);
   border-radius: 14px;
   color: var(--ink-soft);
   background: var(--app-sky-blue-glass-soft);

@@ -18,7 +18,7 @@
     elements.addButton = root.document.getElementById(
       "add-character-from-list",
     );
-    elements.publishButton = root.document.getElementById("publish-moment");
+    elements.momentActions = root.document.querySelector(".moments-actions");
     elements.tabs = Array.from(
       root.document.querySelectorAll("[data-conversation-tab]"),
     );
@@ -106,7 +106,10 @@
 
     elements.section.dataset.activeConversationTab = tabName;
     elements.addButton?.classList.toggle("is-hidden", tabName !== "chat");
-    elements.publishButton?.classList.toggle("is-hidden", tabName !== "moments");
+    elements.momentActions?.classList.toggle(
+      "is-hidden",
+      tabName !== "moments",
+    );
     if (elements.title) {
       elements.title.textContent = tabName === "moments" ? "朋友圈" : "对话";
     }

@@ -78,7 +78,15 @@
   outline-offset: 1px;
 }
 
-.conversation-publish-button {
+.moments-actions {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 7px;
+}
+
+.conversation-publish-button,
+.conversation-refresh-button {
   display: grid;
   place-items: center;
   flex: 0 0 37px;
@@ -90,23 +98,47 @@
   color: #80c9d7;
   background: #dcfeff;
   cursor: pointer;
+  transition:
+    border-color 160ms ease,
+    color 160ms ease,
+    background 160ms ease,
+    opacity 160ms ease;
 }
 
-.conversation-publish-button:hover {
+.conversation-publish-button:hover:not(:disabled),
+.conversation-refresh-button:hover:not(:disabled) {
   border-color: #bfe8ec;
   color: #6fbecd;
   background: #d2f8fa;
 }
 
-.conversation-publish-button:focus-visible {
+.conversation-publish-button:focus-visible,
+.conversation-refresh-button:focus-visible {
   outline: 2px solid rgba(128, 201, 215, 0.42);
   outline-offset: 2px;
 }
 
-.conversation-publish-button svg {
+.conversation-publish-button:disabled,
+.conversation-refresh-button:disabled {
+  cursor: wait;
+  opacity: 0.56;
+}
+
+.conversation-publish-button svg,
+.conversation-refresh-button svg {
   width: 18px;
   height: 18px;
   stroke-width: 2.2;
+}
+
+.conversation-refresh-button.is-refreshing svg {
+  animation: conversation-refresh-spin 900ms linear infinite;
+}
+
+@keyframes conversation-refresh-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @media (max-width: 600px) {
@@ -116,7 +148,8 @@
     padding-left: calc(24px + env(safe-area-inset-left, 0px));
   }
 
-  .conversation-publish-button {
+  .conversation-publish-button,
+  .conversation-refresh-button {
     flex-basis: 42px;
     width: 42px;
     height: 42px;
@@ -128,5 +161,11 @@
     gap: 6px;
     padding-right: calc(18px + env(safe-area-inset-right, 0px));
     padding-left: calc(18px + env(safe-area-inset-left, 0px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conversation-refresh-button.is-refreshing svg {
+    animation: none;
   }
 }

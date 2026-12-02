@@ -2,8 +2,14 @@
 
 ((root) => {
   const state = {
+    avatarLoadingIds: new Set(),
+    avatarResourceGeneration: 0,
+    avatarResources: new Map(),
+    generationNotice: null,
+    generationService: null,
     initialized: false,
     isPublishing: false,
+    isRefreshing: false,
     loadSequence: 0,
     normalizeError: null,
     photoController: null,
@@ -31,6 +37,8 @@
       !root.PocketLabMomentsReplyUI ||
       !root.PocketLabMomentsThreadClient ||
       !root.PocketLabMomentsThreadService ||
+      !root.PocketLabMomentsGenerationClient ||
+      !root.PocketLabMomentsGenerationService ||
       !root.PocketLabMedia
     ) {
       throw new Error("朋友圈页面没有完成加载。");
@@ -110,6 +118,19 @@
         renderPosts();
       },
     });
+    state.generationService =
+      root.PocketLabMomentsGenerationService.create({
+        model: root.PocketLabMomentsModel,
+        store: root.PocketLabMomentsStore,
+        client: root.PocketLabMomentsGenerationClient,
+        storage: root.PocketLabStorage,
+        normalizeError: state.normalizeError,
+        onChange: (data) => {
+          if (!state.initialized) return;
+          state.posts = data.moments;
+          renderPosts();
+        },
+      });
     state.initialized = true;
     return recoverInterruptedInteractions().then(refresh);
   }
@@ -134,6 +155,7 @@
   function cacheElements() {
     [
       "publish-moment",
+      "refresh-character-moments",
       "moments-feed",
       "moments-feed-scroll",
       "moments-composer-modal",
@@ -163,6 +185,10 @@
 
   function bindEvents() {
     elements["publish-moment"]?.addEventListener("click", openComposer);
+    elements["refresh-character-moments"]?.addEventListener(
+      "click",
+      handleRefreshCharacterMoments,
+    );
     elements["close-moments-composer"]?.addEventListener(
       "click",
       closeComposer,
@@ -211,7 +237,9 @@
         }
         closeComposer({ force: true });
         state.replyUi?.reset();
+        state.generationNotice = null;
         releaseAllPhotoResources();
+        releaseAllAvatarResources();
       },
     );
   }
@@ -220,6 +248,8 @@
     if (!state.initialized) return;
     const sequence = ++state.loadSequence;
     releaseAllPhotoResources();
+    releaseAllAvatarResources();
+    state.generationNotice = null;
     renderLoading();
     try {
       const data = await root.PocketLabMomentsStore.load();
@@ -248,8 +278,10 @@
   function renderPosts() {
     setFeedBusy(false);
     state.replyUi?.syncPosts(state.posts);
+    const generationNotice = createGenerationNotice();
     if (!state.posts.length) {
       prunePhotoResources([]);
+      pruneAvatarResources([]);
       const empty = root.document.createElement("div");
       empty.className = "moments-state moments-empty";
       const mark = root.document.createElement("span");
@@ -261,33 +293,62 @@
       const copy = root.document.createElement("p");
       copy.textContent = "点右上角的加号，发布第一条朋友圈。";
       empty.append(mark, title, copy);
-      elements.feed.replaceChildren(empty);
+      elements.feed.replaceChildren(
+        ...(generationNotice ? [generationNotice, empty] : [empty]),
+      );
       return;
     }
 
     const activeImageIds = collectActiveImageIds();
+    const activeAvatarIds = collectActiveAvatarIds();
     prunePhotoResources(activeImageIds);
+    pruneAvatarResources(activeAvatarIds);
     const cards = state.posts.map(createPostCard);
-    elements.feed.replaceChildren(...cards);
+    elements.feed.replaceChildren(
+      ...(generationNotice ? [generationNotice, ...cards] : cards),
+    );
     void ensurePhotoResources(activeImageIds);
+    void ensureAvatarResources(activeAvatarIds);
   }
 
   function createPostCard(post) {
     const article = root.document.createElement("article");
     article.className = "moment-card";
     article.dataset.momentId = post.id;
+    article.dataset.authorType = post.authorType || "user";
 
     const authorRow = root.document.createElement("div");
     authorRow.className = "moment-author";
     const avatar = root.document.createElement("span");
     avatar.className = "moment-author-avatar";
     avatar.setAttribute("aria-hidden", "true");
-    avatar.textContent = "我";
+    const authorName =
+      typeof post.authorName === "string" && post.authorName.trim()
+        ? post.authorName.trim()
+        : "我";
+    const authorAvatarId =
+      post.authorType ===
+      root.PocketLabMomentsModel.AUTHOR_TYPE.CHARACTER
+        ? String(post.authorAvatarId || "").trim()
+        : "";
+    const avatarResource = authorAvatarId
+      ? state.avatarResources.get(authorAvatarId)
+      : null;
+    const avatarUrl = avatarResource?.url || "";
+    if (avatarUrl) {
+      avatar.classList.add("has-image");
+      avatar.style.backgroundImage = `url("${avatarUrl}")`;
+    } else {
+      avatar.textContent =
+        authorName === "我"
+          ? "我"
+          : Array.from(authorName)[0] || "角";
+    }
 
     const identity = root.document.createElement("span");
     identity.className = "moment-author-copy";
     const name = root.document.createElement("strong");
-    name.textContent = "我";
+    name.textContent = authorName;
     const time = root.document.createElement("time");
     const createdAt = new Date(post.createdAt);
     time.dateTime = Number.isNaN(createdAt.getTime())
@@ -319,6 +380,127 @@
     const interactions = createInteractionsPanel(post);
     if (interactions) article.append(interactions);
     return article;
+  }
+
+  function createGenerationNotice() {
+    const notice = state.generationNotice;
+    if (!notice) return null;
+
+    const panel = root.document.createElement("section");
+    panel.className = "moments-generation-notice";
+    panel.dataset.state = notice.kind || "loading";
+    panel.setAttribute(
+      "role",
+      notice.kind === "error" ? "alert" : "status",
+    );
+    panel.setAttribute("aria-live", "polite");
+
+    const title = root.document.createElement("strong");
+    title.textContent = notice.title;
+    const message = root.document.createElement("p");
+    message.textContent = notice.message;
+    panel.append(title, message);
+    if (notice.nextStep) {
+      const nextStep = root.document.createElement("small");
+      nextStep.textContent = notice.nextStep;
+      panel.append(nextStep);
+    }
+    return panel;
+  }
+
+  async function handleRefreshCharacterMoments() {
+    const service = state.generationService;
+    if (!service || state.isRefreshing) return;
+
+    state.isRefreshing = true;
+    state.generationNotice = {
+      kind: "loading",
+      title: "正在生成角色朋友圈",
+      message: "正在为每个角色生成一条朋友圈，请稍候。",
+    };
+    setRefreshing(true);
+    renderPosts();
+
+    try {
+      const result = await service.generateAll();
+      if (result.data) {
+        state.posts = result.data.moments;
+      }
+      state.generationNotice = describeGenerationResult(result);
+    } catch (error) {
+      const description = describeStorageError(
+        error,
+        "刷新角色朋友圈",
+      );
+      state.generationNotice = {
+        kind: "error",
+        title: description.title,
+        message: description.message,
+        nextStep: description.nextStep,
+      };
+    } finally {
+      state.isRefreshing = false;
+      setRefreshing(false);
+      renderPosts();
+    }
+  }
+
+  function describeGenerationResult(result) {
+    if (result.empty) {
+      return {
+        kind: "error",
+        title: "还没有可以生成朋友圈的角色",
+        message: "当前小手机里没有角色，所以这次没有请求模型。",
+        nextStep: "先到“对话”页新建角色，再回到朋友圈点击刷新。",
+      };
+    }
+
+    if (!result.failedCount) {
+      return {
+        kind: "success",
+        title: "所有角色已更新朋友圈",
+        message: `共为 ${result.generatedCount} 个角色各生成并保存了一条朋友圈。`,
+        nextStep: "",
+      };
+    }
+
+    const failedOutcome = result.failures[0] || {};
+    const firstFailure = failedOutcome.failure || {};
+    const failureLead = failedOutcome.characterName
+      ? `${failedOutcome.characterName}：`
+      : "";
+    if (!result.generatedCount) {
+      return {
+        kind: "error",
+        title: firstFailure.title || "角色朋友圈没有生成",
+        message: `${result.failedCount} 个角色均未生成。${failureLead}${firstFailure.message || "模型服务没有返回可显示的原因。"}`,
+        nextStep:
+          firstFailure.nextStep ||
+          "检查 API 设置和网络后，再点击刷新。",
+      };
+    }
+
+    return {
+      kind: "partial",
+      title: "部分角色已更新朋友圈",
+      message: `成功 ${result.generatedCount} 个，失败 ${result.failedCount} 个。${failureLead}${firstFailure.message || "模型服务没有返回可显示的原因。"}`,
+      nextStep:
+        firstFailure.nextStep ||
+        "检查失败角色的资料和 API 设置后，再点击刷新重试。",
+    };
+  }
+
+  function setRefreshing(isRefreshing) {
+    const button = elements["refresh-character-moments"];
+    if (!button) return;
+    button.disabled = Boolean(isRefreshing);
+    button.classList.toggle("is-refreshing", Boolean(isRefreshing));
+    button.setAttribute("aria-busy", String(Boolean(isRefreshing)));
+    const label = isRefreshing
+      ? "正在生成角色朋友圈"
+      : "让所有角色发布新朋友圈";
+    button.setAttribute("aria-label", label);
+    button.title = label;
   }
 
   function createInteractionsPanel(post) {
@@ -513,6 +695,21 @@
     return [...active];
   }
 
+  function collectActiveAvatarIds() {
+    const active = new Set();
+    state.posts.forEach((post) => {
+      if (
+        post.authorType !==
+        root.PocketLabMomentsModel.AUTHOR_TYPE.CHARACTER
+      ) {
+        return;
+      }
+      const avatarId = String(post.authorAvatarId || "").trim();
+      if (avatarId) active.add(avatarId);
+    });
+    return [...active];
+  }
+
   function prunePhotoResources(activeImageIds) {
     const active = new Set(activeImageIds);
     const unused = new Map();
@@ -537,6 +734,78 @@
         media: root.PocketLabMedia,
       },
     );
+  }
+
+  function pruneAvatarResources(activeAvatarIds) {
+    const active = new Set(activeAvatarIds);
+    state.avatarResources.forEach((resource, id) => {
+      if (active.has(id)) return;
+      root.PocketLabMedia.revokeObjectUrl(resource?.url);
+      state.avatarResources.delete(id);
+    });
+  }
+
+  function releaseAllAvatarResources() {
+    state.avatarResourceGeneration += 1;
+    state.avatarLoadingIds.clear();
+    state.avatarResources.forEach((resource) => {
+      root.PocketLabMedia.revokeObjectUrl(resource?.url);
+    });
+    state.avatarResources.clear();
+  }
+
+  async function ensureAvatarResources(avatarIdsValue) {
+    const avatarIds = root.PocketLabMomentsModel.normalizeImageResourceIds(
+      avatarIdsValue,
+    );
+    const missing = avatarIds.filter(
+      (id) =>
+        !state.avatarResources.has(id) &&
+        !state.avatarLoadingIds.has(id),
+    );
+    if (!missing.length) return;
+
+    const generation = state.avatarResourceGeneration;
+    missing.forEach((id) => state.avatarLoadingIds.add(id));
+    const loadedResources = new Map();
+    await Promise.all(
+      missing.map(async (id) => {
+        try {
+          const blob = await root.PocketLabStorage.getImageBlob(id);
+          loadedResources.set(id, {
+            url: blob
+              ? root.PocketLabMedia.createObjectUrl(blob)
+              : "",
+            error: blob
+              ? null
+              : new Error("角色头像在本机数据库中找不到。"),
+          });
+        } catch (error) {
+          loadedResources.set(id, {
+            url: "",
+            error,
+          });
+        }
+      }),
+    );
+
+    if (generation !== state.avatarResourceGeneration) {
+      loadedResources.forEach((resource) => {
+        root.PocketLabMedia.revokeObjectUrl(resource?.url);
+      });
+      return;
+    }
+
+    missing.forEach((id) => state.avatarLoadingIds.delete(id));
+    const active = new Set(collectActiveAvatarIds());
+    loadedResources.forEach((resource, id) => {
+      if (!active.has(id)) {
+        root.PocketLabMedia.revokeObjectUrl(resource?.url);
+        return;
+      }
+      state.avatarResources.set(id, resource);
+    });
+    renderPosts();
   }
 
   async function ensurePhotoResources(imageIdsValue) {
@@ -780,6 +1049,9 @@
           : () => Promise.resolve();
       await waitForStore();
       await Promise.all([
+        state.generationService
+          ? state.generationService.waitForIdle()
+          : Promise.resolve(),
         state.reactionService
           ? state.reactionService.waitForIdle()
           : Promise.resolve(),

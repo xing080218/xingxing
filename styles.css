@@ -2611,7 +2611,8 @@ svg {
   gap: 10px;
 }
 
-.character-list-header > div:not(.character-add-control) {
+.character-list-header
+  > div:not(.character-add-control):not(.moments-actions) {
   flex: 1 1 auto;
   min-width: 0;
 }

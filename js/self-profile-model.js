@@ -13,7 +13,6 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, () => {
   const STORAGE_KEY = "self-profiles.v1";
   const MAX_NAME_LENGTH = 24;
-  const MAX_PERSONA_LENGTH = 4000;
 
   function normalizeStableId(value) {
     if (typeof value !== "string") return "";
@@ -37,7 +36,7 @@
           : "",
       persona:
         typeof source.persona === "string"
-          ? source.persona.trim().slice(0, MAX_PERSONA_LENGTH)
+          ? source.persona.trim()
           : "",
       createdAt: normalizeTimestamp(source.createdAt, now),
       updatedAt: normalizeTimestamp(source.updatedAt, now),
@@ -59,8 +58,6 @@
 
     if (!rawPersona) {
       errors.persona = "请填写你的人物设定。";
-    } else if (rawPersona.length > MAX_PERSONA_LENGTH) {
-      errors.persona = `人物设定不能超过 ${MAX_PERSONA_LENGTH} 个字符。`;
     }
 
     return {
@@ -138,7 +135,6 @@
   return Object.freeze({
     STORAGE_KEY,
     MAX_NAME_LENGTH,
-    MAX_PERSONA_LENGTH,
     normalizeStableId,
     normalizeProfile,
     validateProfile,

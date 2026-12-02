@@ -9,7 +9,6 @@ $ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $characterSystemPromptPath = Join-Path $root "prompts\character-system-prompt.md"
-$maxCharacterPersonaLength = 30000
 if (-not (Test-Path -LiteralPath $characterSystemPromptPath -PathType Leaf)) {
   throw "缺少全局角色行为规则文档：$characterSystemPromptPath"
 }
@@ -370,14 +369,6 @@ function Handle-ApiChat {
     return
   }
 
-  if ($persona.Length -gt $maxCharacterPersonaLength) {
-    Send-Json -Stream $Stream -StatusCode 400 -Payload ([ordered]@{
-      ok = $false
-      error = New-ConnectionError -Title "角色人设过长" -Message "人设超过 $maxCharacterPersonaLength 个字符。" -NextStep "精简角色人设后保存，再重新发送消息。"
-    })
-    return
-  }
-
   if ($userProfileSupplied) {
     $isUserProfileObject = (
       $null -ne $userProfile -and
@@ -436,13 +427,6 @@ function Handle-ApiChat {
       Send-Json -Stream $Stream -StatusCode 400 -Payload ([ordered]@{
         ok = $false
         error = New-ConnectionError -Title "本人人设为空" -Message "当前本人资料没有可发送的人设内容。" -NextStep "打开主屏幕“我”，编辑当前资料并填写人设后再发送。" -Code "missing_user_profile_persona"
-      })
-      return
-    }
-    if ($userProfilePersona.Length -gt 4000) {
-      Send-Json -Stream $Stream -StatusCode 400 -Payload ([ordered]@{
-        ok = $false
-        error = New-ConnectionError -Title "本人人设过长" -Message "本人人设不能超过 4000 个字符。" -NextStep "打开主屏幕“我”，精简当前资料人设后再发送。" -Code "user_profile_persona_too_long"
       })
       return
     }
@@ -506,13 +490,6 @@ function Handle-ApiChat {
       Send-Json -Stream $Stream -StatusCode 400 -Payload ([ordered]@{
         ok = $false
         error = New-ConnectionError -Title "世界书内容为空" -Message "角色绑定的世界书没有可发送的内容。" -NextStep "打开角色编辑，重新选择一本有内容的世界书后再发送。" -Code "missing_world_book_content"
-      })
-      return
-    }
-    if ($worldBookContent.Length -gt 12000) {
-      Send-Json -Stream $Stream -StatusCode 400 -Payload ([ordered]@{
-        ok = $false
-        error = New-ConnectionError -Title "世界书内容过长" -Message "世界书内容不能超过 12000 个字符。" -NextStep "精简世界书内容后保存，再重新发送消息。" -Code "world_book_content_too_long"
       })
       return
     }

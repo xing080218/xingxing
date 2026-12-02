@@ -47,13 +47,13 @@ function runTests() {
     }).ok,
     false,
   );
-  assert.equal(
-    model.validateProfile({
-      name: "名字",
-      persona: "文".repeat(model.MAX_PERSONA_LENGTH + 1),
-    }).ok,
-    false,
-  );
+  const longPersona = "文".repeat(5000);
+  const longPersonaValidation = model.validateProfile({
+    name: "名字",
+    persona: longPersona,
+  });
+  assert.equal(longPersonaValidation.ok, true);
+  assert.equal(longPersonaValidation.value.persona, longPersona);
 
   const store = model.normalizeStore({
     profiles: [

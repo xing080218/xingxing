@@ -612,6 +612,188 @@ async function runCustomThresholdTests() {
   });
 }
 
+async function runModeSpecificThresholdTests() {
+  const roleId = "role-mode-thresholds";
+  const storage = createTestStorage();
+  const store = createTestStore(storage);
+  const calls = [];
+  const thresholdReads = [];
+  const thresholdsByMode = {
+    online: { short: 4, long: 2 },
+    offline: { short: 8, long: 3 },
+  };
+  const service = createTestService(
+    storage,
+    store,
+    {
+      async requestSummary(request) {
+        calls.push(request);
+        return {
+          title: `${request.chatMode}-${request.type}`,
+          summary: `Summary for ${request.chatMode} ${request.type}.`,
+        };
+      },
+    },
+    {
+      getThresholds(chatMode) {
+        thresholdReads.push(chatMode);
+        return thresholdsByMode[chatMode];
+      },
+    },
+  );
+
+  const onlineMessages = Array.from({ length: 4 }, (_, index) =>
+    createMessage(roleId, index + 1, { chatMode: "online" }),
+  );
+  const firstOfflineMessages = Array.from({ length: 4 }, (_, index) =>
+    createMessage(roleId, index + 101, { chatMode: "offline" }),
+  );
+  storage.seedMessages(roleId, onlineMessages);
+  storage.seedMessages(roleId, firstOfflineMessages);
+
+  await service.syncMessages({
+    roleId,
+    chatMode: "online",
+    messages: onlineMessages,
+    config,
+    replaceMissing: true,
+  });
+  await service.syncMessages({
+    roleId,
+    chatMode: "offline",
+    messages: firstOfflineMessages,
+    config,
+    replaceMissing: true,
+  });
+  await service.waitForIdle(roleId);
+
+  assert.equal(
+    (await store.listByRole(roleId, "online")).filter(
+      (record) => record.type === "short",
+    ).length,
+    1,
+    "online messages should trigger short memory at the online threshold",
+  );
+  assert.equal(
+    (await store.listByRole(roleId, "offline")).filter(
+      (record) => record.type === "short",
+    ).length,
+    0,
+    "offline messages should not use the online threshold",
+  );
+
+  const allOfflineMessages = Array.from({ length: 8 }, (_, index) =>
+    createMessage(roleId, index + 101, { chatMode: "offline" }),
+  );
+  storage.seedMessages(roleId, allOfflineMessages);
+  await service.syncMessages({
+    roleId,
+    chatMode: "offline",
+    messages: allOfflineMessages,
+    config,
+    replaceMissing: true,
+  });
+  await service.waitForIdle(roleId);
+  assert.equal(
+    (await store.listByRole(roleId, "offline")).filter(
+      (record) => record.type === "short",
+    ).length,
+    1,
+    "offline messages should trigger at the offline threshold",
+  );
+
+  const longRoleId = "role-mode-long-thresholds";
+  const longStorage = createTestStorage();
+  const longStore = createTestStore(longStorage);
+  const longCalls = [];
+  const longService = createTestService(
+    longStorage,
+    longStore,
+    {
+      async requestSummary(request) {
+        longCalls.push(request);
+        return {
+          title: `${request.chatMode}-long`,
+          summary: `Long summary for ${request.chatMode}.`,
+        };
+      },
+    },
+    { getThresholds: (chatMode) => thresholdsByMode[chatMode] },
+  );
+
+  for (const chatMode of ["online", "offline"]) {
+    for (let index = 0; index < 2; index += 1) {
+      await longStore.createMemory({
+        id: `${chatMode}-short-${index}`,
+        roleId: longRoleId,
+        chatMode,
+        type: "short",
+        title: `${chatMode} short ${index}`,
+        summary: `${chatMode} short memory ${index}.`,
+        status: "sent",
+        createTime: index,
+      });
+    }
+  }
+
+  await longService.sweepRole(longRoleId, config, {
+    chatMode: "online",
+  });
+  await longService.sweepRole(longRoleId, config, {
+    chatMode: "offline",
+  });
+  await longService.waitForIdle(longRoleId);
+  assert.equal(
+    (await longStore.listByRole(longRoleId, "online")).filter(
+      (record) => record.type === "long",
+    ).length,
+    1,
+    "online short memories should use the online long threshold",
+  );
+  assert.equal(
+    (await longStore.listByRole(longRoleId, "offline")).filter(
+      (record) => record.type === "long",
+    ).length,
+    0,
+    "offline short memories should not use the online long threshold",
+  );
+
+  await longStore.createMemory({
+    id: "offline-short-2",
+    roleId: longRoleId,
+    chatMode: "offline",
+    type: "short",
+    title: "offline short 2",
+    summary: "offline short memory 2.",
+    status: "sent",
+    createTime: 2,
+  });
+  await longService.sweepRole(longRoleId, config, {
+    chatMode: "offline",
+  });
+  await longService.waitForIdle(longRoleId);
+  assert.equal(
+    (await longStore.listByRole(longRoleId, "offline")).filter(
+      (record) => record.type === "long",
+    ).length,
+    1,
+    "offline short memories should trigger at the offline long threshold",
+  );
+  assert.ok(
+    thresholdReads.includes("online") && thresholdReads.includes("offline"),
+    "threshold resolver should receive each active chat mode",
+  );
+  assert.deepEqual(
+    calls.map((request) => request.chatMode).sort(),
+    ["offline", "online"],
+    "summary requests should retain their source chat mode",
+  );
+  assert.ok(
+    longCalls.some((request) => request.chatMode === "offline"),
+    "offline long summary should retain its source chat mode",
+  );
+}
+
 async function runConcurrentSweepTest() {
   const roleId = "role-concurrent";
   const storage = createTestStorage();
@@ -836,6 +1018,7 @@ async function run() {
   await runFailedSummaryAndRetryTest();
   await runLongMemoryTest();
   await runCustomThresholdTests();
+  await runModeSpecificThresholdTests();
   await runConcurrentSweepTest();
   await runDeletedPendingRegenerationTest();
   await runStaleSourceTests();

@@ -89,8 +89,8 @@ function runTests() {
     };
   }
 
-  function readMemoryThresholds(settings) {
-    const value = settings.readMemoryThresholds();
+  function readMemoryThresholds(settings, chatMode) {
+    const value = settings.readMemoryThresholds(chatMode);
     return {
       short: Number(value.short),
       long: Number(value.long),
@@ -273,33 +273,106 @@ function runTests() {
     assert.deepEqual(sessionStorage.snapshot(), sessionValues);
   }
 
-  // Memory thresholds default to 20/20 and survive a new browser session.
+  // Online and offline thresholds both default to 20/20.
   {
     const localStorage = createStorage();
     const settings = loadSettings(localStorage, createStorage());
 
-    assert.deepEqual(readMemoryThresholds(settings), {
+    assert.deepEqual(readMemoryThresholds(settings, "online"), {
       short: 20,
       long: 20,
       storageError: null,
     });
+    assert.deepEqual(readMemoryThresholds(settings, "offline"), {
+      short: 20,
+      long: 20,
+      storageError: null,
+    });
+  }
+
+  // Legacy global thresholds are inherited by both chat modes.
+  {
+    const localValues = {
+      "pocket-lab-memory-short-threshold": "9",
+      "pocket-lab-memory-long-threshold": "6",
+    };
+    const localStorage = createStorage(localValues);
+    const settings = loadSettings(localStorage, createStorage());
+
+    assert.deepEqual(readMemoryThresholds(settings, "online"), {
+      short: 9,
+      long: 6,
+      storageError: null,
+    });
+    assert.deepEqual(readMemoryThresholds(settings, "offline"), {
+      short: 9,
+      long: 6,
+      storageError: null,
+    });
+    assert.deepEqual(localStorage.snapshot(), localValues);
+  }
+
+  // Saving one chat mode must not change the other mode's thresholds.
+  {
+    const localStorage = createStorage();
+    const settings = loadSettings(localStorage, createStorage());
+
     assert.equal(
-      settings.saveMemoryThresholds({ short: 7, long: 4 }),
+      settings.saveMemoryThresholds({ short: 4, long: 3 }, "online"),
       null,
     );
     assert.equal(
-      localStorage.getItem("pocket-lab-memory-short-threshold"),
+      settings.saveMemoryThresholds({ short: 7, long: 2 }, "offline"),
+      null,
+    );
+    assert.equal(
+      localStorage.getItem(
+        "pocket-lab-memory-online-short-threshold",
+      ),
+      "4",
+    );
+    assert.equal(
+      localStorage.getItem(
+        "pocket-lab-memory-online-long-threshold",
+      ),
+      "3",
+    );
+    assert.equal(
+      localStorage.getItem(
+        "pocket-lab-memory-offline-short-threshold",
+      ),
       "7",
     );
     assert.equal(
-      localStorage.getItem("pocket-lab-memory-long-threshold"),
-      "4",
+      localStorage.getItem(
+        "pocket-lab-memory-offline-long-threshold",
+      ),
+      "2",
     );
+    assert.equal(
+      localStorage.getItem("pocket-lab-memory-short-threshold"),
+      null,
+    );
+    assert.deepEqual(readMemoryThresholds(settings, "online"), {
+      short: 4,
+      long: 3,
+      storageError: null,
+    });
+    assert.deepEqual(readMemoryThresholds(settings, "offline"), {
+      short: 7,
+      long: 2,
+      storageError: null,
+    });
 
     const reopened = loadSettings(localStorage, createStorage());
-    assert.deepEqual(readMemoryThresholds(reopened), {
+    assert.deepEqual(readMemoryThresholds(reopened, "online"), {
+      short: 4,
+      long: 3,
+      storageError: null,
+    });
+    assert.deepEqual(readMemoryThresholds(reopened, "offline"), {
       short: 7,
-      long: 4,
+      long: 2,
       storageError: null,
     });
   }
@@ -307,8 +380,10 @@ function runTests() {
   // Invalid thresholds are rejected without changing saved values.
   {
     const localValues = {
-      "pocket-lab-memory-short-threshold": "20",
-      "pocket-lab-memory-long-threshold": "20",
+      "pocket-lab-memory-online-short-threshold": "4",
+      "pocket-lab-memory-online-long-threshold": "3",
+      "pocket-lab-memory-offline-short-threshold": "7",
+      "pocket-lab-memory-offline-long-threshold": "2",
     };
     const localStorage = createStorage(localValues);
     const settings = loadSettings(localStorage, createStorage());
@@ -319,7 +394,7 @@ function runTests() {
       { short: 1.5, long: 20 },
       { short: "", long: 20 },
     ]) {
-      const error = settings.saveMemoryThresholds(invalid);
+      const error = settings.saveMemoryThresholds(invalid, "online");
       assert.equal(
         error && error.name,
         "MemoryThresholdValidationError",
@@ -331,15 +406,22 @@ function runTests() {
   // A partial threshold write rolls both values back.
   {
     const localValues = {
-      "pocket-lab-memory-short-threshold": "20",
-      "pocket-lab-memory-long-threshold": "20",
+      "pocket-lab-memory-online-short-threshold": "4",
+      "pocket-lab-memory-online-long-threshold": "3",
+      "pocket-lab-memory-offline-short-threshold": "7",
+      "pocket-lab-memory-offline-long-threshold": "2",
       "unrelated-setting": "keep-me",
     };
     const localStorage = createStorage(localValues);
     const settings = loadSettings(localStorage, createStorage());
-    localStorage.failNextSet("pocket-lab-memory-long-threshold");
+    localStorage.failNextSet(
+      "pocket-lab-memory-online-long-threshold",
+    );
 
-    const error = settings.saveMemoryThresholds({ short: 6, long: 3 });
+    const error = settings.saveMemoryThresholds(
+      { short: 6, long: 1 },
+      "online",
+    );
 
     assert.equal(error && error.name, "QuotaExceededError");
     assert.deepEqual(localStorage.snapshot(), localValues);

@@ -356,10 +356,12 @@
     const resolveApi = () =>
       options.memoryApi || root.PocketLabMemoryApi || null;
 
-    function resolveThresholds() {
+    function resolveThresholds(chatMode = DEFAULT_CHAT_MODE) {
       try {
         if (typeof options.getThresholds === "function") {
-          return normalizeMemoryThresholds(options.getThresholds());
+          return normalizeMemoryThresholds(
+            options.getThresholds(chatMode),
+          );
         }
         if (options.thresholds) {
           return normalizeMemoryThresholds(options.thresholds);
@@ -369,7 +371,7 @@
           typeof root.PocketLabSettings.readMemoryThresholds === "function"
         ) {
           return normalizeMemoryThresholds(
-            root.PocketLabSettings.readMemoryThresholds(),
+            root.PocketLabSettings.readMemoryThresholds(chatMode),
           );
         }
       } catch {
@@ -772,7 +774,7 @@
       const normalizedRoleId = normalizeRoleId(roleId);
       if (!normalizedRoleId) return null;
       const normalizedChatMode = requireChatMode(options.chatMode);
-      const thresholds = resolveThresholds();
+      const thresholds = resolveThresholds(normalizedChatMode);
       const [counter, records] = await Promise.all([
         requireStorage().getMemoryCounter(
           normalizedRoleId,

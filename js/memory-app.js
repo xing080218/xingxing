@@ -22,6 +22,7 @@
       short: 20,
       long: 20,
     },
+    thresholdsChatMode: "",
     thresholdSaving: false,
     thresholdError: "",
   };
@@ -65,6 +66,7 @@
       "memory-counter",
       "memory-short-threshold",
       "memory-long-threshold",
+      "memory-threshold-description",
       "save-memory-thresholds",
       "memory-threshold-error",
       "memory-short-rule",
@@ -245,6 +247,12 @@
       : fallback;
   }
 
+  function getChatModeLabel(chatMode = state.chatMode) {
+    return normalizeChatMode(chatMode) === "offline"
+      ? "线下聊天"
+      : "线上聊天";
+  }
+
   function readThresholdForm() {
     const inputs = [
       {
@@ -297,6 +305,10 @@
   }
 
   function renderThresholdSettings() {
+    if (elements["memory-threshold-description"]) {
+      elements["memory-threshold-description"].textContent =
+        `${getChatModeLabel()}的独立设置；修改后仅影响这个聊天范围，不清空已有记忆，也不重置聊天计数。`;
+    }
     if (elements["memory-short-rule"]) {
       elements["memory-short-rule"].textContent =
         `每 ${state.thresholds.short} 条有效聊天记录整理一次，可随时修改。`;
@@ -317,23 +329,26 @@
     }
   }
 
-  function loadMemoryThresholds() {
+  function loadMemoryThresholds(chatMode = state.chatMode) {
+    const normalizedChatMode = normalizeChatMode(chatMode);
     const settings = getSettings();
     if (
       !settings ||
       typeof settings.readMemoryThresholds !== "function"
     ) {
       state.thresholds = { short: 20, long: 20 };
+      state.thresholdsChatMode = normalizedChatMode;
       setThresholdError("");
       fillThresholdInputs();
       renderThresholdSettings();
       return;
     }
-    const result = settings.readMemoryThresholds();
+    const result = settings.readMemoryThresholds(normalizedChatMode);
     state.thresholds = {
       short: normalizeThreshold(result?.short, 20),
       long: normalizeThreshold(result?.long, 20),
     };
+    state.thresholdsChatMode = normalizedChatMode;
     fillThresholdInputs();
     setThresholdError(
       result?.storageError
@@ -347,6 +362,7 @@
     if (state.thresholdSaving) return;
     const thresholds = readThresholdForm();
     if (!thresholds) return;
+    const chatMode = normalizeChatMode(state.chatMode);
     const settings = getSettings();
     if (
       !settings ||
@@ -360,18 +376,25 @@
     setThresholdError("");
     renderThresholdSettings();
     try {
-      const saveError = settings.saveMemoryThresholds(thresholds);
+      const saveError = settings.saveMemoryThresholds(
+        thresholds,
+        chatMode,
+      );
       if (saveError) throw saveError;
       state.thresholds = thresholds;
+      state.thresholdsChatMode = chatMode;
       fillThresholdInputs();
       renderThresholdSettings();
       setFeedback(
         "success",
-        "自动总结条数已保存",
-        `短期记忆每 ${thresholds.short} 条有效聊天生成，长期记忆每 ${thresholds.long} 条短期记忆生成。已有记忆和计数不会被清除。`,
+        `${getChatModeLabel(chatMode)}的自动总结条数已保存`,
+        `这个聊天范围会每 ${thresholds.short} 条有效聊天生成短期记忆，每 ${thresholds.long} 条短期记忆生成长期记忆。另一个聊天范围的设置不受影响。`,
       );
       if (state.roleId) {
-        startMemorySweep(state.roleId, { preserveFeedback: true });
+        startMemorySweep(state.roleId, {
+          chatMode,
+          preserveFeedback: true,
+        });
       }
     } catch (error) {
       setThresholdError(
@@ -676,6 +699,9 @@
     state.chatMode = normalizeChatMode(
       options.chatMode === undefined ? state.chatMode : options.chatMode,
     );
+    if (state.thresholdsChatMode !== state.chatMode) {
+      loadMemoryThresholds();
+    }
     state.loading = !options.silent;
     state.loadError = "";
     state.records = [];
@@ -1009,7 +1035,6 @@
     state.options = { ...options };
     cacheElements();
     bindEvents();
-    loadMemoryThresholds();
     state.initialized = true;
     await refresh({
       roleId: options.roleId,
@@ -1024,7 +1049,6 @@
       return;
     }
     state.options = { ...state.options, ...options };
-    loadMemoryThresholds();
     await refresh({
       roleId:
         options.roleId === undefined

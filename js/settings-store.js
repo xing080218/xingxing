@@ -16,8 +16,16 @@
     apiKey: "pocket-lab-api-key",
     connected: "pocket-lab-connected",
     activeCharacterId: "pocket-lab-active-character-id",
-    memoryShortThreshold: "pocket-lab-memory-short-threshold",
-    memoryLongThreshold: "pocket-lab-memory-long-threshold",
+    memoryOnlineShortThreshold:
+      "pocket-lab-memory-online-short-threshold",
+    memoryOnlineLongThreshold:
+      "pocket-lab-memory-online-long-threshold",
+    memoryOfflineShortThreshold:
+      "pocket-lab-memory-offline-short-threshold",
+    memoryOfflineLongThreshold:
+      "pocket-lab-memory-offline-long-threshold",
+    memoryLegacyShortThreshold: "pocket-lab-memory-short-threshold",
+    memoryLegacyLongThreshold: "pocket-lab-memory-long-threshold",
   });
 
   const legacyKeys = Object.freeze({
@@ -90,6 +98,22 @@
         parseMemoryThreshold(source.long) ??
         defaultMemoryThresholds.long,
     };
+  }
+
+  function normalizeMemoryThresholdChatMode(chatMode) {
+    return chatMode === "offline" ? "offline" : "online";
+  }
+
+  function getMemoryThresholdKeys(chatMode) {
+    return normalizeMemoryThresholdChatMode(chatMode) === "offline"
+      ? {
+          short: keys.memoryOfflineShortThreshold,
+          long: keys.memoryOfflineLongThreshold,
+        }
+      : {
+          short: keys.memoryOnlineShortThreshold,
+          long: keys.memoryOnlineLongThreshold,
+        };
   }
 
   function createThresholdValidationError(fieldLabel) {
@@ -451,7 +475,7 @@
       );
     },
 
-    readMemoryThresholds() {
+    readMemoryThresholds(chatMode = "online") {
       const localResult = resolveStorage("localStorage");
       if (localResult.error) {
         return {
@@ -459,25 +483,44 @@
           storageError: localResult.error,
         };
       }
+      const thresholdKeys = getMemoryThresholdKeys(chatMode);
       const shortResult = readRaw(
         localResult.storage,
-        keys.memoryShortThreshold,
+        thresholdKeys.short,
       );
       const longResult = readRaw(
         localResult.storage,
-        keys.memoryLongThreshold,
+        thresholdKeys.long,
+      );
+      const legacyShortResult = readRaw(
+        localResult.storage,
+        keys.memoryLegacyShortThreshold,
+      );
+      const legacyLongResult = readRaw(
+        localResult.storage,
+        keys.memoryLegacyLongThreshold,
       );
       return {
         ...normalizeMemoryThresholds({
-          short: shortResult.value,
-          long: longResult.value,
+          short:
+            shortResult.value !== null
+              ? shortResult.value
+              : legacyShortResult.value,
+          long:
+            longResult.value !== null
+              ? longResult.value
+              : legacyLongResult.value,
         }),
         storageError:
-          shortResult.error || longResult.error || null,
+          shortResult.error ||
+          longResult.error ||
+          legacyShortResult.error ||
+          legacyLongResult.error ||
+          null,
       };
     },
 
-    saveMemoryThresholds(thresholds) {
+    saveMemoryThresholds(thresholds, chatMode = "online") {
       const localResult = resolveStorage("localStorage");
       if (localResult.error) return localResult.error;
 
@@ -490,21 +533,22 @@
         return createThresholdValidationError("长期记忆条数");
       }
 
+      const thresholdKeys = getMemoryThresholdKeys(chatMode);
       const snapshotResult = snapshotStorage(localResult.storage, [
-        keys.memoryShortThreshold,
-        keys.memoryLongThreshold,
+        thresholdKeys.short,
+        thresholdKeys.long,
       ]);
       if (snapshotResult.error) return snapshotResult.error;
 
       const writeError = applyStorageChanges([
         {
           storage: localResult.storage,
-          key: keys.memoryShortThreshold,
+          key: thresholdKeys.short,
           value: String(shortThreshold),
         },
         {
           storage: localResult.storage,
-          key: keys.memoryLongThreshold,
+          key: thresholdKeys.long,
           value: String(longThreshold),
         },
       ]);

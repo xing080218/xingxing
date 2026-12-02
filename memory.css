@@ -84,6 +84,130 @@
   line-height: 1.5;
 }
 
+.memory-threshold-panel {
+  margin-top: 10px;
+  padding: 11px 12px 12px;
+  border: 1px solid rgba(68, 109, 136, 0.16);
+  border-radius: 14px;
+  background: rgba(239, 249, 254, 0.8);
+  box-shadow: 0 8px 22px rgba(47, 81, 99, 0.045);
+}
+
+.memory-threshold-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.memory-threshold-heading > div {
+  min-width: 0;
+}
+
+.memory-threshold-heading h2 {
+  margin: 0;
+  color: #294858;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.memory-threshold-heading p {
+  margin: 3px 0 0;
+  color: #75838a;
+  font-size: 8px;
+  line-height: 1.5;
+}
+
+.memory-threshold-heading button {
+  flex: 0 0 auto;
+  min-width: 52px;
+  min-height: 30px;
+  padding: 5px 10px;
+  border: 1px solid rgba(66, 108, 133, 0.2);
+  border-radius: 9px;
+  color: #315d72;
+  background: rgba(255, 255, 255, 0.78);
+  font-size: 9px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.memory-threshold-heading button:disabled {
+  cursor: wait;
+  opacity: 0.58;
+}
+
+.memory-threshold-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.memory-threshold-fields label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  color: #587181;
+  font-size: 8px;
+  font-weight: 750;
+}
+
+.memory-threshold-input {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid rgba(79, 119, 145, 0.2);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.88);
+}
+
+.memory-threshold-input:focus-within {
+  border-color: #4e879f;
+  box-shadow: 0 0 0 3px rgba(78, 135, 159, 0.12);
+}
+
+.memory-threshold-input input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  color: #274657;
+  background: transparent;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 800;
+  appearance: textfield;
+}
+
+.memory-threshold-input input::-webkit-inner-spin-button,
+.memory-threshold-input input::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+
+.memory-threshold-input input[aria-invalid="true"] {
+  color: #9a4e42;
+}
+
+.memory-threshold-input small {
+  flex: 0 0 auto;
+  margin-left: 4px;
+  color: #849398;
+  font-size: 8px;
+  font-weight: 650;
+}
+
+.memory-threshold-error {
+  margin: 8px 0 0;
+  color: #8a4d43;
+  font-size: 8px;
+  line-height: 1.5;
+}
+
 .memory-feedback {
   margin-top: 11px;
   padding: 11px 12px;
@@ -388,6 +512,10 @@
   .memory-role-field {
     grid-template-columns: minmax(0, 1fr);
     gap: 6px;
+  }
+
+  .memory-threshold-fields {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .memory-card-actions {

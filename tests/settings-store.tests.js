@@ -89,6 +89,15 @@ function runTests() {
     };
   }
 
+  function readMemoryThresholds(settings) {
+    const value = settings.readMemoryThresholds();
+    return {
+      short: Number(value.short),
+      long: Number(value.long),
+      storageError: value.storageError || null,
+    };
+  }
+
   function assertApiKeysEmpty(storage, label) {
     for (const key of apiKeys) {
       assert.equal(storage.getItem(key), null, `${label} should remove ${key}`);
@@ -262,6 +271,78 @@ function runTests() {
     assert.equal(saveError && saveError.name, "QuotaExceededError");
     assert.deepEqual(localStorage.snapshot(), localValues);
     assert.deepEqual(sessionStorage.snapshot(), sessionValues);
+  }
+
+  // Memory thresholds default to 20/20 and survive a new browser session.
+  {
+    const localStorage = createStorage();
+    const settings = loadSettings(localStorage, createStorage());
+
+    assert.deepEqual(readMemoryThresholds(settings), {
+      short: 20,
+      long: 20,
+      storageError: null,
+    });
+    assert.equal(
+      settings.saveMemoryThresholds({ short: 7, long: 4 }),
+      null,
+    );
+    assert.equal(
+      localStorage.getItem("pocket-lab-memory-short-threshold"),
+      "7",
+    );
+    assert.equal(
+      localStorage.getItem("pocket-lab-memory-long-threshold"),
+      "4",
+    );
+
+    const reopened = loadSettings(localStorage, createStorage());
+    assert.deepEqual(readMemoryThresholds(reopened), {
+      short: 7,
+      long: 4,
+      storageError: null,
+    });
+  }
+
+  // Invalid thresholds are rejected without changing saved values.
+  {
+    const localValues = {
+      "pocket-lab-memory-short-threshold": "20",
+      "pocket-lab-memory-long-threshold": "20",
+    };
+    const localStorage = createStorage(localValues);
+    const settings = loadSettings(localStorage, createStorage());
+
+    for (const invalid of [
+      { short: 0, long: 20 },
+      { short: 20, long: 1001 },
+      { short: 1.5, long: 20 },
+      { short: "", long: 20 },
+    ]) {
+      const error = settings.saveMemoryThresholds(invalid);
+      assert.equal(
+        error && error.name,
+        "MemoryThresholdValidationError",
+      );
+    }
+    assert.deepEqual(localStorage.snapshot(), localValues);
+  }
+
+  // A partial threshold write rolls both values back.
+  {
+    const localValues = {
+      "pocket-lab-memory-short-threshold": "20",
+      "pocket-lab-memory-long-threshold": "20",
+      "unrelated-setting": "keep-me",
+    };
+    const localStorage = createStorage(localValues);
+    const settings = loadSettings(localStorage, createStorage());
+    localStorage.failNextSet("pocket-lab-memory-long-threshold");
+
+    const error = settings.saveMemoryThresholds({ short: 6, long: 3 });
+
+    assert.equal(error && error.name, "QuotaExceededError");
+    assert.deepEqual(localStorage.snapshot(), localValues);
   }
 
   console.log("Settings store tests passed.");

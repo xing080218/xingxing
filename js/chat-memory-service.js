@@ -12,8 +12,16 @@
     root.PocketLabChatMemoryService = api;
   }
 })(typeof globalThis !== "undefined" ? globalThis : this, (root) => {
-  const SHORT_MESSAGE_THRESHOLD = 20;
-  const LONG_MEMORY_THRESHOLD = 20;
+  const DEFAULT_MEMORY_THRESHOLDS = Object.freeze({
+    short: 20,
+    long: 20,
+  });
+  const MEMORY_THRESHOLD_BOUNDS = Object.freeze({
+    min: 1,
+    max: 1000,
+  });
+  const SHORT_MESSAGE_THRESHOLD = DEFAULT_MEMORY_THRESHOLDS.short;
+  const LONG_MEMORY_THRESHOLD = DEFAULT_MEMORY_THRESHOLDS.long;
   const DEFAULT_CONTEXT_LENGTH = 8000;
   const MAX_SOURCE_MESSAGE_LENGTH = 4000;
   const MAX_SOURCE_MEMORY_LENGTH = 12000;
@@ -28,6 +36,34 @@
 
   function normalizeRoleId(value) {
     return normalizeStableId(value);
+  }
+
+  function normalizeThreshold(value, fallback) {
+    const raw = String(value ?? "").trim();
+    if (!/^\d+$/.test(raw)) return fallback;
+    const number = Number(raw);
+    return Number.isInteger(number) &&
+      number >= MEMORY_THRESHOLD_BOUNDS.min &&
+      number <= MEMORY_THRESHOLD_BOUNDS.max
+      ? number
+      : fallback;
+  }
+
+  function normalizeMemoryThresholds(value) {
+    const source =
+      value && typeof value === "object" && !Array.isArray(value)
+        ? value
+        : {};
+    return {
+      short: normalizeThreshold(
+        source.short,
+        DEFAULT_MEMORY_THRESHOLDS.short,
+      ),
+      long: normalizeThreshold(
+        source.long,
+        DEFAULT_MEMORY_THRESHOLDS.long,
+      ),
+    };
   }
 
   function normalizeConfig(value) {
@@ -203,6 +239,28 @@
       options.memoryStore || root.PocketLabMemoryStore || null;
     const resolveApi = () =>
       options.memoryApi || root.PocketLabMemoryApi || null;
+
+    function resolveThresholds() {
+      try {
+        if (typeof options.getThresholds === "function") {
+          return normalizeMemoryThresholds(options.getThresholds());
+        }
+        if (options.thresholds) {
+          return normalizeMemoryThresholds(options.thresholds);
+        }
+        if (
+          root.PocketLabSettings &&
+          typeof root.PocketLabSettings.readMemoryThresholds === "function"
+        ) {
+          return normalizeMemoryThresholds(
+            root.PocketLabSettings.readMemoryThresholds(),
+          );
+        }
+      } catch {
+        // Fall back to the documented defaults if local settings are unreadable.
+      }
+      return { ...DEFAULT_MEMORY_THRESHOLDS };
+    }
 
     function requireStorage() {
       const storage = resolveStorage();
@@ -534,6 +592,7 @@
     async function sweepRole(roleId, config, providedMessages = []) {
       const normalizedRoleId = normalizeRoleId(roleId);
       if (!normalizedRoleId) return null;
+      const thresholds = resolveThresholds();
       const [counter, records] = await Promise.all([
         requireStorage().getMemoryCounter(normalizedRoleId),
         getRecords(normalizedRoleId),
@@ -545,8 +604,8 @@
           const uncovered = uniqueIds(counter.validMessageIds).filter(
             (id) => !counter.shortCoveredMessageIds.includes(id),
           );
-          if (uncovered.length >= SHORT_MESSAGE_THRESHOLD) {
-            const sourceIds = uncovered.slice(0, SHORT_MESSAGE_THRESHOLD);
+          if (uncovered.length >= thresholds.short) {
+            const sourceIds = uncovered.slice(0, thresholds.short);
             const sourceMessages = await sourceMessagesForIds(
               normalizedRoleId,
               sourceIds,
@@ -586,9 +645,9 @@
           );
         if (
           !findAnyPending(records, "long") &&
-          sentShorts.length >= LONG_MEMORY_THRESHOLD
+          sentShorts.length >= thresholds.long
         ) {
-          const sourceShorts = sentShorts.slice(0, LONG_MEMORY_THRESHOLD);
+          const sourceShorts = sentShorts.slice(0, thresholds.long);
           const sourceMemoryIds = sourceShorts.map((record) => record.id);
           const pendingLong = await requireStore().createPending({
             roleId: normalizedRoleId,
@@ -806,9 +865,12 @@
   const api = {
     SHORT_MESSAGE_THRESHOLD,
     LONG_MEMORY_THRESHOLD,
+    DEFAULT_MEMORY_THRESHOLDS,
+    MEMORY_THRESHOLD_BOUNDS,
     DEFAULT_CONTEXT_LENGTH,
     normalizeStableId,
     normalizeConfig,
+    normalizeMemoryThresholds,
     filterValidMessages,
     compactSourceMessages,
     compactSourceMemories,

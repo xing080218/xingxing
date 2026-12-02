@@ -228,7 +228,7 @@
     <link rel="stylesheet" href="/conversation-tabs.css?v=20261202-02" />
     <link rel="stylesheet" href="/moments.css?v=20261202-02" />
     <link rel="stylesheet" href="/liquid-glass.css?v=20261128-02" />
-    <link rel="stylesheet" href="/memory.css?v=20261202-04" />
+    <link rel="stylesheet" href="/memory.css?v=20261202-12" />
   </head>
   <body>
     <aside
@@ -1916,6 +1916,31 @@
                         <option value="">暂无角色</option>
                       </select>
                     </label>
+                    <div
+                      class="memory-mode-switch"
+                      id="memory-mode-switch"
+                      role="tablist"
+                      aria-label="选择记忆范围"
+                    >
+                      <button
+                        id="memory-mode-online"
+                        type="button"
+                        role="tab"
+                        aria-selected="true"
+                        data-memory-mode="online"
+                      >
+                        线上聊天
+                      </button>
+                      <button
+                        id="memory-mode-offline"
+                        type="button"
+                        role="tab"
+                        aria-selected="false"
+                        data-memory-mode="offline"
+                      >
+                        线下聊天
+                      </button>
+                    </div>
                     <p class="memory-counter" id="memory-counter">请选择角色</p>
                   </section>
 
@@ -2711,16 +2736,16 @@
     <script src="/js/group-chat-model.js?v=20261128-02" defer></script>
     <script src="/js/self-profile-model.js?v=20261128-02" defer></script>
     <script src="/js/character-deletion-model.js?v=20261202-02" defer></script>
-    <script src="/js/memory-model.js?v=20261128-02" defer></script>
-    <script src="/js/storage.js?v=20261128-02" defer></script>
+    <script src="/js/memory-model.js?v=20261202-12" defer></script>
+    <script src="/js/storage.js?v=20261202-12" defer></script>
     <script src="/js/character-emotion-parser.js?v=20261130-05" defer></script>
     <script src="/js/character-emotion-context.js?v=20261130-05" defer></script>
     <script src="/js/chat-stream-client.js?v=20261130-05" defer></script>
     <script src="/js/chat-stream-reveal.js?v=20261130-05" defer></script>
     <script src="/js/offline-heart-client.js?v=20261130-11" defer></script>
-    <script src="/js/memory-store.js?v=20261129-01" defer></script>
-    <script src="/js/memory-api.js?v=20261129-01" defer></script>
-    <script src="/js/chat-memory-service.js?v=20261202-03" defer></script>
+    <script src="/js/memory-store.js?v=20261202-12" defer></script>
+    <script src="/js/memory-api.js?v=20261202-12" defer></script>
+    <script src="/js/chat-memory-service.js?v=20261202-12" defer></script>
     <script src="/js/home-screen-model.js?v=20261129-03" defer></script>
     <script src="/js/home-screen-store.js?v=20261128-02" defer></script>
     <script src="/js/home-screen-app.js?v=20261128-02" defer></script>
@@ -2743,7 +2768,7 @@
     <script src="/js/chat-mode-model.js?v=20261202-02" defer></script>
     <script src="/js/reply-reveal.js?v=20261128-02" defer></script>
     <script src="/js/world-book-app.js?v=20261128-02" defer></script>
-    <script src="/js/memory-app.js?v=20261202-03" defer></script>
+    <script src="/js/memory-app.js?v=20261202-12" defer></script>
     <script src="/js/chat-list-model.js?v=20261128-02" defer></script>
     <script src="/js/chat-history-search-model.js?v=20261201-07" defer></script>
     <script src="/js/chat-history-search-app.js?v=20261201-07" defer></script>
@@ -2767,7 +2792,7 @@
     <link rel="stylesheet" href="/chat-history-search.css?v=20261201-07" />
     <link rel="stylesheet" href="/chat-message-actions.css?v=20261202-06" />
     <script src="/js/chat-message-actions.js?v=20261202-06" defer></script>
-    <script src="/app.js?v=20261202-08" defer></script>
+    <script src="/app.js?v=20261202-12" defer></script>
     <noscript>
       <div class="bootstrap-status bootstrap-status-error">
         <strong>浏览器没有启用 JavaScript</strong>

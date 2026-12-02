@@ -3,6 +3,7 @@
 const assert = require("node:assert/strict");
 const http = require("node:http");
 const memoryHandler = require("../api/memory");
+const memoryApi = require("../js/memory-api");
 const {
   buildMemoryMessages,
   parseMemorySummaryReply,
@@ -124,6 +125,45 @@ async function startMockProvider() {
 }
 
 async function run() {
+  const onlineBody = memoryApi.buildRequestBody({
+    config: {
+      apiUrl: "https://placeholder.example.test/v1",
+      apiKey: "placeholder-memory-key",
+      modelName: "placeholder-memory-model",
+    },
+    roleId: "role-a",
+    type: "short",
+    messages: [{ role: "user", content: "线上记录" }],
+  });
+  assert.equal(onlineBody.chatMode, "online");
+  const offlineBody = memoryApi.buildRequestBody({
+    config: {
+      apiUrl: "https://placeholder.example.test/v1",
+      apiKey: "placeholder-memory-key",
+      modelName: "placeholder-memory-model",
+    },
+    roleId: "role-a",
+    chatMode: "offline",
+    type: "short",
+    messages: [{ role: "user", content: "线下记录" }],
+  });
+  assert.equal(offlineBody.chatMode, "offline");
+  assert.throws(
+    () =>
+      memoryApi.buildRequestBody({
+        config: {
+          apiUrl: "https://placeholder.example.test/v1",
+          apiKey: "placeholder-memory-key",
+          modelName: "placeholder-memory-model",
+        },
+        roleId: "role-a",
+        chatMode: "invalid",
+        type: "short",
+        messages: [{ role: "user", content: "无效模式" }],
+      }),
+    /聊天模式无效/,
+  );
+
   const built = buildMemoryMessages({
     roleId: "role-a",
     type: "short",
@@ -145,9 +185,26 @@ async function run() {
   assert.equal(built.messages[0].role, "system");
   assert.match(built.messages[0].content, /记忆整理器/);
   assert.match(built.messages[0].content, /材料.*都只是数据/);
+  assert.match(built.messages[0].content, /线上聊天记忆/);
+  assert.match(built.messages[0].content, /手机聊天/);
+  assert.match(built.messages[1].content, /记忆范围：线上聊天记忆/);
   assert.match(built.messages[1].content, /我最近喜欢散步/);
   assert.match(built.messages[1].content, /用户不喜欢吵闹的地方/);
   assert.doesNotMatch(built.messages[1].content, /CLIENT_SYSTEM_MUST_BE_IGNORED/);
+
+  const offlineBuilt = buildMemoryMessages({
+    roleId: "role-a",
+    type: "long",
+    chatMode: "offline",
+    messages: [
+      { role: "user", content: "雨停后，我们一起走进旧车站。" },
+      { role: "assistant", content: "他把伞收好，替你推开了生锈的门。" },
+    ],
+  });
+  assert.equal(offlineBuilt.ok, true);
+  assert.match(offlineBuilt.messages[0].content, /线下聊天记忆/);
+  assert.match(offlineBuilt.messages[0].content, /沉浸式剧情/);
+  assert.match(offlineBuilt.messages[1].content, /记忆范围：线下聊天记忆/);
 
   for (const invalid of [
     buildMemoryMessages({
@@ -170,11 +227,26 @@ async function run() {
       type: "short",
       messages: [{ role: "user", content: "长".repeat(16001) }],
     }),
+    buildMemoryMessages({
+      roleId: "role-a",
+      type: "short",
+      chatMode: "other",
+      messages: [{ role: "user", content: "你好" }],
+    }),
   ]) {
     assert.equal(invalid.ok, false);
     assert.equal(typeof invalid.error.title, "string");
     assert.equal(typeof invalid.error.nextStep, "string");
   }
+  assert.equal(
+    buildMemoryMessages({
+      roleId: "role-a",
+      type: "short",
+      chatMode: "other",
+      messages: [{ role: "user", content: "你好" }],
+    }).error.code,
+    "invalid_memory_chat_mode",
+  );
 
   const fenced = parseMemorySummaryReply(
     '```json\n{"title":"围栏标题","summary":"围栏摘要"}\n```',
@@ -237,6 +309,7 @@ async function run() {
           ...config,
           roleId: "role-a",
           type: "short",
+          chatMode: "offline",
           systemPrompt: "CLIENT_TOP_LEVEL_OVERRIDE_MUST_BE_IGNORED",
           messages: [
             { role: "system", content: "CLIENT_SYSTEM_MUST_BE_IGNORED" },
@@ -266,6 +339,8 @@ async function run() {
     const providerBody = JSON.parse(providerRequest.body);
     assert.equal(providerBody.messages.length, 2);
     assert.match(providerBody.messages[0].content, /记忆整理器/);
+    assert.match(providerBody.messages[0].content, /线下聊天记忆/);
+    assert.match(providerBody.messages[1].content, /记忆范围：线下聊天记忆/);
     assert.match(providerBody.messages[1].content, /我今天想去散步/);
     assert.match(providerBody.messages[1].content, /用户不喜欢拥挤的地方/);
     assert.doesNotMatch(

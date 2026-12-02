@@ -77,6 +77,51 @@
   box-shadow: 0 0 0 3px rgba(78, 135, 159, 0.12);
 }
 
+.memory-mode-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  margin-top: 9px;
+  padding: 3px;
+  border: 1px solid rgba(79, 119, 145, 0.16);
+  border-radius: 11px;
+  background: rgba(216, 235, 246, 0.72);
+}
+
+.memory-mode-switch button {
+  min-width: 0;
+  min-height: 31px;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 8px;
+  color: #617a87;
+  background: transparent;
+  font-family: inherit;
+  font-size: 9px;
+  font-weight: 750;
+  cursor: pointer;
+  transition:
+    color 160ms ease,
+    background-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.memory-mode-switch button[aria-selected="true"] {
+  color: #294f64;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 3px 9px rgba(51, 91, 112, 0.1);
+}
+
+.memory-mode-switch button:focus-visible {
+  outline: 2px solid rgba(78, 135, 159, 0.42);
+  outline-offset: 1px;
+}
+
+.memory-mode-switch button:disabled {
+  cursor: wait;
+  opacity: 0.58;
+}
+
 .memory-counter {
   margin: 8px 1px 0;
   color: #6c818c;

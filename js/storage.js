@@ -6,7 +6,7 @@
     throw new Error("记忆数据模块未加载，无法初始化本机存储。");
   }
   const DB_NAME = String(window.POCKET_LAB_DB_NAME || "pocket-lab");
-  const DB_VERSION = 5;
+  const DB_VERSION = 6;
   const STORES = Object.freeze({
     characters: "characters",
     groupChats: "groupChats",
@@ -36,9 +36,11 @@
   const MAX_TOTAL_IMAGE_BYTES = 100 * 1024 * 1024;
   const MEMORY_TYPES = memoryModel.MEMORY_TYPES;
   const MEMORY_STATUSES = memoryModel.MEMORY_STATUSES;
+  const normalizeMemoryChatMode = memoryModel.normalizeMemoryChatMode;
   const normalizeMemoryRecord = memoryModel.normalizeMemoryRecord;
   const normalizeMemoryCounter = memoryModel.normalizeMemoryCounter;
   const emptyMemoryCounter = memoryModel.emptyMemoryCounter;
+  const memoryCounterId = memoryModel.memoryCounterId;
 
   let databasePromise = null;
 
@@ -91,6 +93,21 @@
     return memoryModel.normalizeStableId(value);
   }
 
+  function cleanMemoryChatMode(value, fallback = "online") {
+    const normalizedFallback =
+      normalizeMemoryChatMode(fallback) || "online";
+    const normalized = normalizeMemoryChatMode(value);
+    if (normalized) return normalized;
+    const hasValue =
+      value !== undefined &&
+      value !== null &&
+      String(value).trim() !== "";
+    if (hasValue) {
+      throw new Error("聊天模式只能是线上聊天或线下聊天。");
+    }
+    return normalizedFallback;
+  }
+
   function ensureMessageIndexes(store) {
     if (!store.indexNames.contains("by-order")) {
       store.createIndex("by-order", "order", { unique: false });
@@ -107,9 +124,17 @@
     if (!store.indexNames.contains("by-role")) {
       store.createIndex("by-role", "roleId", { unique: false });
     }
+    if (!store.indexNames.contains("by-role-mode")) {
+      store.createIndex(
+        "by-role-mode",
+        ["roleId", "chatMode"],
+        { unique: false },
+      );
+    }
   }
 
   function createStores(database, transaction, oldVersion) {
+    const numericOldVersion = Number(oldVersion) || 0;
     if (!database.objectStoreNames.contains(STORES.characters)) {
       database.createObjectStore(STORES.characters, { keyPath: "id" });
     }
@@ -134,13 +159,58 @@
       memoryStore = transaction.objectStore(STORES.memories);
       ensureMemoryIndexes(memoryStore);
     }
-    let memoryCounterStore;
+    let memoryCounterStore = null;
+    let memoryCounterStoreReady = false;
+    const pendingCounterWrites = [];
+    const putMemoryCounter = (counter) => {
+      const normalized = normalizeMemoryCounter(counter);
+      if (!normalized) return;
+      if (memoryCounterStoreReady) {
+        memoryCounterStore.put(normalized);
+      } else {
+        pendingCounterWrites.push(normalized);
+      }
+    };
+    const finishMemoryCounterMigration = () => {
+      memoryCounterStoreReady = true;
+      pendingCounterWrites.splice(0).forEach((counter) => {
+        memoryCounterStore.put(counter);
+      });
+    };
     if (!database.objectStoreNames.contains(STORES.memoryCounters)) {
       memoryCounterStore = database.createObjectStore(STORES.memoryCounters, {
-        keyPath: "roleId",
+        keyPath: "id",
       });
+      finishMemoryCounterMigration();
     } else if (transaction) {
-      memoryCounterStore = transaction.objectStore(STORES.memoryCounters);
+      const existingCounterStore = transaction.objectStore(
+        STORES.memoryCounters,
+      );
+      if (
+        numericOldVersion < 6 &&
+        existingCounterStore.keyPath !== "id"
+      ) {
+        const legacyCounters = [];
+        const cursorRequest = existingCounterStore.openCursor();
+        cursorRequest.onsuccess = () => {
+          const cursor = cursorRequest.result;
+          if (cursor) {
+            legacyCounters.push(cursor.value);
+            cursor.continue();
+            return;
+          }
+          database.deleteObjectStore(STORES.memoryCounters);
+          memoryCounterStore = database.createObjectStore(
+            STORES.memoryCounters,
+            { keyPath: "id" },
+          );
+          legacyCounters.forEach(putMemoryCounter);
+          finishMemoryCounterMigration();
+        };
+      } else {
+        memoryCounterStore = existingCounterStore;
+        finishMemoryCounterMigration();
+      }
     }
     if (!database.objectStoreNames.contains(STORES.worldBooks)) {
       database.createObjectStore(STORES.worldBooks, { keyPath: "id" });
@@ -155,7 +225,7 @@
       database.createObjectStore(STORES.meta, { keyPath: "key" });
     }
 
-    if (messageStore && Number(oldVersion) < 2) {
+    if (messageStore && numericOldVersion < 2) {
       messageStore.openCursor().onsuccess = (event) => {
         const cursor = event.target.result;
         if (!cursor) return;
@@ -170,29 +240,52 @@
       };
     }
 
-    if (memoryStore && transaction && Number(oldVersion) < 5) {
+    if (messageStore && transaction && numericOldVersion < 6) {
+      messageStore.openCursor().onsuccess = (event) => {
+        const cursor = event.target.result;
+        if (!cursor) return;
+        const record = cursor.value;
+        const chatMode =
+          normalizeMemoryChatMode(record.chatMode) || "online";
+        if (record.chatMode !== chatMode) {
+          cursor.update({ ...record, chatMode });
+        }
+        cursor.continue();
+      };
+    }
+
+    if (memoryStore && transaction && numericOldVersion < 6) {
       const migratedCounts = new Map();
       const cursorRequest = memoryStore.openCursor();
       cursorRequest.onsuccess = () => {
         const cursor = cursorRequest.result;
         if (!cursor) {
-          migratedCounts.forEach((counter) =>
-            memoryCounterStore.put(counter),
-          );
+          if (numericOldVersion < 5) {
+            migratedCounts.forEach(putMemoryCounter);
+          }
           return;
         }
         const normalized = normalizeMemoryRecord(cursor.value);
         if (normalized) {
           cursor.update(normalized);
-          const counter =
-            migratedCounts.get(normalized.roleId) ||
-            emptyMemoryCounter(normalized.roleId);
-          if (normalized.type === "short") {
-            counter.shortMemoryCount += 1;
-          } else if (normalized.type === "long") {
-            counter.longMemoryCount += 1;
+          if (numericOldVersion < 5) {
+            const counterKey = memoryCounterId(
+              normalized.roleId,
+              normalized.chatMode,
+            );
+            const counter =
+              migratedCounts.get(counterKey) ||
+              emptyMemoryCounter(
+                normalized.roleId,
+                normalized.chatMode,
+              );
+            if (normalized.type === "short") {
+              counter.shortMemoryCount += 1;
+            } else if (normalized.type === "long") {
+              counter.longMemoryCount += 1;
+            }
+            migratedCounts.set(counterKey, counter);
           }
-          migratedCounts.set(normalized.roleId, counter);
         }
         cursor.continue();
       };
@@ -697,7 +790,12 @@
           memoryStore.delete(cursor.primaryKey);
           cursor.continue();
         };
-        transaction.objectStore(STORES.memoryCounters).delete(id);
+        const memoryCounterStore = transaction.objectStore(
+          STORES.memoryCounters,
+        );
+        memoryModel.CHAT_MODES.forEach((chatMode) => {
+          memoryCounterStore.delete(memoryCounterId(id, chatMode));
+        });
 
         const groupChatStore = transaction.objectStore(STORES.groupChats);
         const groupChatCursorRequest = groupChatStore.openCursor();
@@ -876,7 +974,11 @@
     return memoryModel.validateMemoryRecord(value, PRIMARY_CHARACTER_ID);
   }
 
-  function validateMemoryCounterRecord(value, expectedRoleId = "") {
+  function validateMemoryCounterRecord(
+    value,
+    expectedRoleId = "",
+    expectedChatMode = "",
+  ) {
     const normalized = normalizeMemoryCounter(value, expectedRoleId);
     if (!normalized) {
       throw new Error("记忆计数器缺少角色编号。");
@@ -884,6 +986,18 @@
     const expected = cleanMemoryId(expectedRoleId);
     if (expected && normalized.roleId !== expected) {
       throw new Error(`记忆计数器角色编号不一致：${normalized.roleId}`);
+    }
+    const expectedMode = normalizeMemoryChatMode(expectedChatMode);
+    if (expectedMode && normalized.chatMode !== expectedMode) {
+      throw new Error(
+        `记忆计数器聊天模式不一致：${normalized.chatMode}`,
+      );
+    }
+    if (normalized.id !== memoryCounterId(
+      normalized.roleId,
+      normalized.chatMode,
+    )) {
+      throw new Error("记忆计数器编号与角色或聊天模式不一致。");
     }
     if (normalized.validMessageCount !== normalized.validMessageIds.length) {
       throw new Error(
@@ -893,26 +1007,51 @@
     return normalized;
   }
 
-  async function getMemories(roleId = "") {
+  async function getMemories(roleId = "", chatMode = "") {
     const expectedRoleId = cleanMemoryId(roleId);
-    const records = expectedRoleId
-      ? await (async () => {
-          const database = await open();
-          const transaction = database.transaction(STORES.memories, "readonly");
-          return requestToPromise(
-            transaction
-              .objectStore(STORES.memories)
-              .index("by-role")
-              .getAll(expectedRoleId),
-          );
-        })()
-      : await readAll(STORES.memories);
+    const hasChatMode =
+      chatMode !== undefined &&
+      chatMode !== null &&
+      String(chatMode).trim() !== "";
+    const expectedChatMode = hasChatMode
+      ? cleanMemoryChatMode(chatMode)
+      : "";
+    let records;
+    if (expectedRoleId && expectedChatMode) {
+      const database = await open();
+      const transaction = database.transaction(STORES.memories, "readonly");
+      records = await requestToPromise(
+        transaction
+          .objectStore(STORES.memories)
+          .index("by-role-mode")
+          .getAll([expectedRoleId, expectedChatMode]),
+      );
+    } else if (expectedRoleId) {
+      const database = await open();
+      const transaction = database.transaction(STORES.memories, "readonly");
+      records = await requestToPromise(
+        transaction
+          .objectStore(STORES.memories)
+          .index("by-role")
+          .getAll(expectedRoleId),
+      );
+    } else {
+      records = await readAll(STORES.memories);
+    }
     return records
       .map((record) => normalizeMemoryRecord(record, expectedRoleId))
       .filter(Boolean)
+      .filter(
+        (record) =>
+          (!expectedRoleId || record.roleId === expectedRoleId) &&
+          (!expectedChatMode || record.chatMode === expectedChatMode),
+      )
       .sort((left, right) => {
         if (left.roleId !== right.roleId) {
           return left.roleId.localeCompare(right.roleId);
+        }
+        if (left.chatMode !== right.chatMode) {
+          return left.chatMode === "online" ? -1 : 1;
         }
         return (
           Number(left.createTime || 0) - Number(right.createTime || 0) ||
@@ -956,8 +1095,13 @@
     return true;
   }
 
-  async function replaceMemoriesForRole(roleId, memories) {
+  async function replaceMemoriesForRole(roleId, chatMode, memories) {
+    if (Array.isArray(chatMode)) {
+      memories = chatMode;
+      chatMode = "online";
+    }
     const expectedRoleId = requireStableId(roleId, "角色");
+    const expectedChatMode = cleanMemoryChatMode(chatMode);
     const records = (Array.isArray(memories) ? memories : []).map(
       validateMemoryRecord,
     );
@@ -965,6 +1109,11 @@
     records.forEach((memory) => {
       if (memory.roleId !== expectedRoleId) {
         throw new Error(`记忆 ${memory.id} 不属于角色 ${expectedRoleId}。`);
+      }
+      if (memory.chatMode !== expectedChatMode) {
+        throw new Error(
+          `记忆 ${memory.id} 不属于${expectedChatMode === "online" ? "线上" : "线下"}聊天。`,
+        );
       }
       if (ids.has(memory.id)) {
         throw new Error(`记忆编号重复：${memory.id}`);
@@ -974,8 +1123,10 @@
     await runWriteTransaction(STORES.memories, (transaction) => {
       const store = transaction.objectStore(STORES.memories);
       const cursorRequest = store
-        .index("by-role")
-        .openKeyCursor(IDBKeyRange.only(expectedRoleId));
+        .index("by-role-mode")
+        .openKeyCursor(
+          IDBKeyRange.only([expectedRoleId, expectedChatMode]),
+        );
       cursorRequest.onsuccess = () => {
         const cursor = cursorRequest.result;
         if (cursor) {
@@ -989,20 +1140,36 @@
     return records;
   }
 
-  async function deleteMemoriesForRole(roleId) {
-    return replaceMemoriesForRole(roleId, []);
+  async function deleteMemoriesForRole(roleId, chatMode = "online") {
+    return replaceMemoriesForRole(roleId, chatMode, []);
   }
 
-  async function getMemoryCounter(roleId) {
+  async function getMemoryCounter(roleId, chatMode = "online") {
     const expectedRoleId = requireStableId(roleId, "角色");
-    const record = await readOne(STORES.memoryCounters, expectedRoleId);
+    const expectedChatMode = cleanMemoryChatMode(chatMode);
+    const record = await readOne(
+      STORES.memoryCounters,
+      memoryCounterId(expectedRoleId, expectedChatMode),
+    );
     return record
-      ? validateMemoryCounterRecord(record, expectedRoleId)
-      : emptyMemoryCounter(expectedRoleId);
+      ? validateMemoryCounterRecord(
+          record,
+          expectedRoleId,
+          expectedChatMode,
+        )
+      : emptyMemoryCounter(expectedRoleId, expectedChatMode);
   }
 
   async function saveMemoryCounter(counter) {
-    const record = validateMemoryCounterRecord(counter);
+    const normalized = normalizeMemoryCounter(counter);
+    if (!normalized) {
+      throw new Error("记忆计数器缺少角色编号。");
+    }
+    const record = validateMemoryCounterRecord(
+      normalized,
+      normalized.roleId,
+      normalized.chatMode,
+    );
     await putOne(STORES.memoryCounters, record);
     return record;
   }
@@ -1271,6 +1438,14 @@
       if (!characterIds.has(roleId)) {
         throw new Error(`记忆 ${id} 引用了备份中不存在的角色 ${roleId}。`);
       }
+      const hasChatMode =
+        record.chatMode !== undefined &&
+        record.chatMode !== null &&
+        String(record.chatMode).trim() !== "";
+      const chatMode = normalizeMemoryChatMode(record.chatMode) || "online";
+      if (hasChatMode && !normalizeMemoryChatMode(record.chatMode)) {
+        throw new Error(`记忆 ${id} 的聊天模式无效。`);
+      }
       const rawType = record.type === undefined ? "short" : record.type;
       if (!MEMORY_TYPES.includes(rawType)) {
         throw new Error(`记忆 ${id} 的类型无效。`);
@@ -1293,6 +1468,7 @@
           ...record,
           id,
           roleId,
+          chatMode,
           type: rawType,
           status: rawStatus,
           summary,
@@ -1339,18 +1515,37 @@
     memories,
     messages,
   ) {
-    const countersByRole = new Map();
-    const memoryStatsByRole = new Map();
-    const messageIdsByRole = new Map();
+    const countersByMode = new Map();
+    const memoryStatsByMode = new Map();
+    const messageIdsByMode = new Map();
+    const modeLabel = (chatMode) =>
+      chatMode === "offline" ? "线下" : "线上";
+    const readChatMode = (record, label) => {
+      const hasChatMode =
+        record.chatMode !== undefined &&
+        record.chatMode !== null &&
+        String(record.chatMode).trim() !== "";
+      const chatMode =
+        normalizeMemoryChatMode(record.chatMode) || "online";
+      if (hasChatMode && !normalizeMemoryChatMode(record.chatMode)) {
+        throw new Error(`${label}的聊天模式无效。`);
+      }
+      return chatMode;
+    };
     messages.forEach((message) => {
+      const key = memoryCounterId(
+        message.characterId,
+        message.chatMode,
+      );
       const roleMessageIds =
-        messageIdsByRole.get(message.characterId) || new Set();
+        messageIdsByMode.get(key) || new Set();
       roleMessageIds.add(message.id);
-      messageIdsByRole.set(message.characterId, roleMessageIds);
+      messageIdsByMode.set(key, roleMessageIds);
     });
     memories.forEach((memory) => {
+      const key = memoryCounterId(memory.roleId, memory.chatMode);
       const stats =
-        memoryStatsByRole.get(memory.roleId) || {
+        memoryStatsByMode.get(key) || {
           shortIds: new Set(),
           shortCount: 0,
           longCount: 0,
@@ -1361,7 +1556,7 @@
       } else if (memory.type === "long") {
         stats.longCount += 1;
       }
-      memoryStatsByRole.set(memory.roleId, stats);
+      memoryStatsByMode.set(key, stats);
     });
 
     records.forEach((record) => {
@@ -1370,11 +1565,16 @@
       }
       const roleId = memoryModel.getMemoryRoleId(record);
       const id = requireStableId(roleId, "记忆计数器角色");
+      const chatMode = readChatMode(record, `记忆计数器 ${id}`);
+      const key = memoryCounterId(id, chatMode);
+      const label = `${id}（${modeLabel(chatMode)}）`;
       if (!characterIds.has(id)) {
         throw new Error(`记忆计数器引用了备份中不存在的角色 ${id}。`);
       }
-      if (countersByRole.has(id)) {
-        throw new Error(`记忆计数器角色编号重复：${id}`);
+      if (countersByMode.has(key)) {
+        throw new Error(
+          `记忆计数器在同一角色和聊天模式下重复：${label}`,
+        );
       }
       const validMessageIds = prepareImportedMemoryIds(
         record.validMessageIds,
@@ -1387,12 +1587,12 @@
         id,
       );
       if (validMessageCount !== validMessageIds.length) {
-        throw new Error(`记忆计数器 ${id} 的有效消息数与编号列表不一致。`);
+        throw new Error(`记忆计数器 ${label} 的有效消息数与编号列表不一致。`);
       }
-      const roleMessageIds = messageIdsByRole.get(id) || new Set();
+      const roleMessageIds = messageIdsByMode.get(key) || new Set();
       if (validMessageIds.some((messageId) => !roleMessageIds.has(messageId))) {
         throw new Error(
-          `记忆计数器 ${id} 的有效消息不是该角色在备份中的聊天记录。`,
+          `记忆计数器 ${label} 的有效消息不是该角色在对应聊天模式下的记录。`,
         );
       }
       const validMessageIdSet = new Set(validMessageIds);
@@ -1405,19 +1605,21 @@
           (messageId) => !validMessageIdSet.has(messageId),
         )
       ) {
-        throw new Error(`记忆计数器 ${id} 的已总结消息不在有效消息列表中。`);
+        throw new Error(`记忆计数器 ${label} 的已总结消息不在有效消息列表中。`);
       }
-      const stats = memoryStatsByRole.get(id) || {
+      const stats = memoryStatsByMode.get(key) || {
         shortIds: new Set(),
         shortCount: 0,
         longCount: 0,
       };
-      countersByRole.set(
-        id,
+      countersByMode.set(
+        key,
         normalizeMemoryCounter(
           {
             ...record,
+            id: key,
             roleId: id,
+            chatMode,
             validMessageIds,
             validMessageCount,
             shortCoveredMessageIds,
@@ -1425,7 +1627,7 @@
               record.shortMemoryCount,
               stats.shortCount,
               "短期记忆数",
-              id,
+              label,
             ),
             longCoveredMemoryIds: prepareImportedMemoryIds(
               record.longCoveredMemoryIds,
@@ -1435,7 +1637,7 @@
               record.longMemoryCount,
               stats.longCount,
               "长期记忆数",
-              id,
+              label,
             ),
           },
           id,
@@ -1443,28 +1645,33 @@
       );
     });
 
-    memoryStatsByRole.forEach((stats, roleId) => {
-      if (countersByRole.has(roleId)) return;
-      const counter = emptyMemoryCounter(roleId);
+    memoryStatsByMode.forEach((stats, key) => {
+      if (countersByMode.has(key)) return;
+      const memory = memories.find(
+        (record) => memoryCounterId(record.roleId, record.chatMode) === key,
+      );
+      if (!memory) return;
+      const counter = emptyMemoryCounter(memory.roleId, memory.chatMode);
       counter.shortMemoryCount = stats.shortCount;
       counter.longMemoryCount = stats.longCount;
-      countersByRole.set(roleId, counter);
+      countersByMode.set(key, counter);
     });
 
-    countersByRole.forEach((counter, roleId) => {
-      const stats = memoryStatsByRole.get(roleId) || {
+    countersByMode.forEach((counter, key) => {
+      const stats = memoryStatsByMode.get(key) || {
         shortIds: new Set(),
         shortCount: 0,
         longCount: 0,
       };
+      const label = `${counter.roleId}（${modeLabel(counter.chatMode)}）`;
       if (counter.shortMemoryCount !== stats.shortCount) {
         throw new Error(
-          `记忆计数器 ${roleId} 的短期记忆数与记忆列表不一致。`,
+          `记忆计数器 ${label} 的短期记忆数与记忆列表不一致。`,
         );
       }
       if (counter.longMemoryCount !== stats.longCount) {
         throw new Error(
-          `记忆计数器 ${roleId} 的长期记忆数与记忆列表不一致。`,
+          `记忆计数器 ${label} 的长期记忆数与记忆列表不一致。`,
         );
       }
       if (
@@ -1473,11 +1680,11 @@
         )
       ) {
         throw new Error(
-          `记忆计数器 ${roleId} 的长期记忆来源不是本角色的短期记忆。`,
+          `记忆计数器 ${label} 的长期记忆来源不是对应模式下的短期记忆。`,
         );
       }
     });
-    return Array.from(countersByRole.values());
+    return Array.from(countersByMode.values());
   }
 
   function prepareImportedAppData(records) {
@@ -1513,7 +1720,11 @@
       preparedImages.imageIds,
       preparedWorldBooks.worldBookIds,
     );
-    const needsPrimaryCharacter = [...rawMessages, ...(rawMemories || [])].some(
+    const needsPrimaryCharacter = [
+      ...rawMessages,
+      ...(rawMemories || []),
+      ...(rawMemoryCounters || []),
+    ].some(
       (record) =>
         !record ||
         (!cleanMemoryId(record.characterId) &&

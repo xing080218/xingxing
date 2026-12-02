@@ -214,17 +214,17 @@
 - `js/chat-stream-reveal.js`：把主聊流式 speech 按稳定节奏排入待显示气泡，标签内容不进入界面。
 - `js/chat-list-model.js`：人物列表的最新消息选择、单行预览、相对时间和按最近聊天排序。
 - `js/conversation-tabs.js`：对话 App 底部“对话 / 朋友圈”分组、键盘切换、标题与入口显隐。
-- `js/moments-model.js`：朋友圈文字、照片和角色评论回复校验，Unicode 字数、图片编号规范化、排序和 `moments.v1` 数据迁移。
+- `js/moments-model-v6.js`：朋友圈文字、照片和角色评论回复校验，Unicode 字数、图片编号规范化、排序和 `moments.v1` 数据迁移。
 - `js/moments-store.js`：通过 IndexedDB `appData` 稳定编号串行读取、发布、回复保存、照片 Blob 写入和等待写入。
 - `js/moments-photo-ui.js`：朋友圈照片选择、压缩预览、移除、懒加载、响应式网格和丢失占位。
 - `js/moments-reaction-client.js`：角色朋友圈点赞评论的请求组装、照片数量上下文、响应解析和互动失败原因。
 - `js/moments-reaction-service.js`：遍历现有角色、限制互动并发、部分失败隔离、中断恢复和单角色重试编排。
-- `js/moments-thread-client.js`：组装朋友圈评论线程的角色回复请求，复用模型配置、角色人设、世界书、本人资料、最近聊天和记忆，并清理纯文本输出。
+- `js/moments-thread-client-v2.js`：组装朋友圈评论线程的角色回复请求，复用模型配置、角色人设、世界书、本人资料、最近聊天和记忆，并清理纯文本输出。
 - `js/moments-thread-service.js`：按动态、角色和用户回复去重生成角色回复，处理成功写入、失败保存、单项重试和刷新中断恢复。
-- `js/moments-reply-ui.js`：角色评论下的用户回复线程、草稿、提交防重复和保存失败提示。
-- `js/moments-app.js`：朋友圈列表、发布弹窗、角色点赞评论、用户回复展示、失败重试和页面交互。
+- `js/moments-reply-ui-v2.js`：角色评论下的用户回复线程、草稿、提交防重复和保存失败提示。
+- `js/moments-app-v2.js`：朋友圈列表、发布弹窗、角色点赞评论、用户回复展示、失败重试和页面交互。
 - `conversation-tabs.css`：对话 App 底部分组栏与分组入口的响应式样式。
-- `moments.css`：朋友圈列表、发布弹窗、角色评论回复线程、空状态和错误状态样式。
+- `moments-v2.css`：朋友圈列表、发布弹窗、角色评论回复线程、空状态和错误状态样式。
 - `app.js`：页面状态与交互编排、聊天生成流程和连接测试，是已知的超长混合文件。
 - `server.js`：本机网页入口、静态文件服务和 API 转发。
 - `server.ps1`：PowerShell 版本机 API 转发入口。
@@ -344,6 +344,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\provider-timeout
 ### 页面白屏与缓存
 
 - 修改网页脚本、样式或入口后更新版本号，并确认 HTML 引用了新版本。
+- 若 HTML 已是新版本、Vercel 静态资源却仍以同一路径返回 `HIT` 和旧 ETag，仅改查询版本号无效；应把实际资源移到新的版本化文件名，并同步更新入口、测试和本文档，不保留重复副本。
 - 白屏排查先看纯文字检查页和健康接口，再查主页面脚本错误。
 - 服务端静态资源使用 `no-store`，避免电脑或手机继续加载旧文件。
 

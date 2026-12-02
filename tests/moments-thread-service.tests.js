@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const model = require("../js/moments-model.js");
+const model = require("../js/moments-model-v6.js");
 
 const root = path.resolve(__dirname, "..");
 const serviceSource = fs.readFileSync(

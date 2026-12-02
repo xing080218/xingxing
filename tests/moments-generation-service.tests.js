@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const model = require("../js/moments-model.js");
+const model = require("../js/moments-model-v6.js");
 const serviceFactory = require("../js/moments-generation-service.js");
 
 function createCharacters(count = 4) {

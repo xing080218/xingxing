@@ -2650,7 +2650,7 @@ function buildMessageHtml(message) {
     return `
       <div class="message-row message-row-user" data-message-id="${escapeHtml(message.id)}" data-turn-id="${escapeHtml(turnId)}">
         <div class="message-body">
-          <div class="message-bubble user-bubble">${escapeHtml(message.content)}</div>
+          <div class="message-bubble user-bubble" data-chat-message-target>${escapeHtml(message.content)}</div>
           <div class="message-meta">
             <span class="message-time">${escapeHtml(time)}</span>
             ${menuHtml}
@@ -2672,7 +2672,7 @@ function buildMessageHtml(message) {
     .map((line, index) => {
       const enteringClass =
         isRevealing && index === reveal.entranceIndex ? " is-entering" : "";
-      return `<div class="message-bubble assistant-bubble${enteringClass}">${escapeHtml(line)}</div>`;
+      return `<div class="message-bubble assistant-bubble${enteringClass}" data-chat-message-target data-message-part-index="${index}">${escapeHtml(line)}</div>`;
     })
     .join("");
   const metaHtml = isRevealing
@@ -2714,7 +2714,7 @@ function buildOfflineMessageHtml(message, { isUser, time, failureHtml, menuHtml 
       <div class="message-row message-row-user offline-message-row offline-message-row-user" data-message-id="${escapeHtml(message.id)}" data-turn-id="${escapeHtml(getTurnId(message))}">
         <div class="offline-message-body">
           <span class="offline-message-label">你</span>
-          <div class="offline-message-copy">${narrative}</div>
+          <div class="offline-message-copy" data-chat-message-target>${narrative}</div>
           ${metaHtml}
         </div>
       </div>
@@ -2728,7 +2728,7 @@ function buildOfflineMessageHtml(message, { isUser, time, failureHtml, menuHtml 
         <div class="message-avatar" data-assistant-avatar></div>
       </div>
       <div class="offline-message-body">
-        <div class="offline-message-copy">${narrative}</div>
+        <div class="offline-message-copy" data-chat-message-target>${narrative}</div>
         ${metaHtml}
       </div>
     </div>
@@ -4257,7 +4257,7 @@ function deleteTurn(turnId) {
   showToast("本轮对话已彻底删除。");
 }
 
-async function deleteSingleChatMessage(messageId) {
+async function deleteSingleChatMessage({ messageId, partIndex = null } = {}) {
   if (isChatInteractionLocked()) {
     showToast("正在回复或保存，结束后才能删除消息。");
     return false;
@@ -4273,13 +4273,52 @@ async function deleteSingleChatMessage(messageId) {
   }
 
   const previousMessages = state.messages.slice();
-  const nextMessages = previousMessages.filter(
-    (message) => message.id !== messageId,
-  );
+  const normalizedPartIndex = Number(partIndex);
+  const isAssistantBubble =
+    targetMessage.role === "assistant" &&
+    !isOfflineChatMode(targetMessage.chatMode) &&
+    Number.isInteger(normalizedPartIndex) &&
+    normalizedPartIndex >= 0;
+  let nextMessages;
+  let ownerLabel =
+    targetMessage.role === "user" ? "你发送的消息" : "角色发送的消息";
+
+  if (isAssistantBubble) {
+    const storedLines = characterProfile.normalizeReplyLines(
+      targetMessage.replyLines,
+    );
+    const allLines = storedLines.length
+      ? storedLines
+      : splitReplyLines(targetMessage.content || targetMessage.speech || "");
+    if (normalizedPartIndex >= allLines.length) {
+      showToast("没有找到这个气泡，可能已经删除；请关闭后重试。");
+      return false;
+    }
+
+    const remainingLines = allLines.filter(
+      (_, index) => index !== normalizedPartIndex,
+    );
+    ownerLabel = "角色的一条气泡";
+    nextMessages = remainingLines.length
+      ? previousMessages.map((message) => {
+          if (message.id !== messageId) return message;
+          const nextContent = remainingLines.join("\n");
+          return {
+            ...message,
+            content: nextContent,
+            speech: nextContent,
+            replyLines: remainingLines,
+          };
+        })
+      : previousMessages.filter((message) => message.id !== messageId);
+  } else {
+    nextMessages = previousMessages.filter(
+      (message) => message.id !== messageId,
+    );
+  }
+
   const scroll = getChatModePageElements(state.chatMode).scroll;
   const previousScrollTop = scroll?.scrollTop || 0;
-  const ownerLabel =
-    targetMessage.role === "user" ? "你发送的消息" : "角色发送的消息";
 
   const restorePreviousMessages = () => {
     state.messages = previousMessages;

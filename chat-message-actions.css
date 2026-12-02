@@ -245,10 +245,12 @@
     box-shadow 160ms ease;
 }
 
-.message-row.is-message-action-active {
-  border-radius: 15px;
-  background: rgba(106, 196, 235, 0.12);
-  box-shadow: 0 0 0 4px rgba(106, 196, 235, 0.08);
+.message-bubble.is-message-action-active,
+.offline-message-copy.is-message-action-active {
+  outline: 3px solid rgba(74, 177, 225, 0.42);
+  outline-offset: 2px;
+  background-color: rgba(106, 196, 235, 0.12);
+  box-shadow: 0 0 0 5px rgba(106, 196, 235, 0.08);
 }
 
 @keyframes chat-message-actions-rise {

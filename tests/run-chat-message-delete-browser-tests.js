@@ -383,6 +383,7 @@ async function longPressMessage(
   messageId,
   pointerId = 41,
   expectOpen = true,
+  partIndex = null,
 ) {
   const point = await cdp.evaluate(`
     (async () => {
@@ -423,8 +424,24 @@ async function longPressMessage(
       }
       row.scrollIntoView({ block: "center", behavior: "instant" });
       await new Promise((resolve) => setTimeout(resolve, 70));
-      const target =
-        row.querySelector(".message-bubble, .offline-message-copy") || row;
+      const targets = [...row.querySelectorAll("[data-chat-message-target]")];
+      const target = ${JSON.stringify(partIndex)} === null
+        ? targets[0]
+        : targets.find(
+            (item) =>
+              Number(item.dataset.messagePartIndex) === ${JSON.stringify(partIndex)}
+          );
+      if (!target) {
+        throw new Error(
+          "Message part not found: ${messageId} / ${partIndex} | " +
+          JSON.stringify({
+            parts: targets.map((item) => ({
+              index: item.dataset.messagePartIndex ?? null,
+              text: item.textContent.trim()
+            }))
+          })
+        );
+      }
       const rect = target.getBoundingClientRect();
       const clientX = rect.left + Math.min(rect.width / 2, 40);
       const clientY = rect.top + Math.min(rect.height / 2, 24);
@@ -448,8 +465,13 @@ async function longPressMessage(
       const row = [...document.querySelectorAll(
         ".chat-mode-page.is-active .message-row[data-message-id]"
       )].find((item) => item.dataset.messageId === ${JSON.stringify(messageId)});
-      const target =
-        row?.querySelector(".message-bubble, .offline-message-copy") || row;
+      const targets = [...(row?.querySelectorAll("[data-chat-message-target]") || [])];
+      const target = ${JSON.stringify(partIndex)} === null
+        ? targets[0]
+        : targets.find(
+            (item) =>
+              Number(item.dataset.messagePartIndex) === ${JSON.stringify(partIndex)}
+          );
       target?.dispatchEvent(new PointerEvent("pointerup", {
         bubbles: true,
         cancelable: true,
@@ -471,15 +493,21 @@ async function longPressMessage(
   }
 }
 
-async function contextMenuMessage(cdp, messageId) {
+async function contextMenuMessage(cdp, messageId, partIndex = null) {
   await cdp.evaluate(`
     (() => {
       const row = [...document.querySelectorAll(
         ".chat-mode-page.is-active .message-row[data-message-id]"
       )].find((item) => item.dataset.messageId === ${JSON.stringify(messageId)});
       if (!row) throw new Error("Message row not found: ${messageId}");
-      const target =
-        row.querySelector(".message-bubble, .offline-message-copy") || row;
+      const targets = [...row.querySelectorAll("[data-chat-message-target]")];
+      const target = ${JSON.stringify(partIndex)} === null
+        ? targets[0]
+        : targets.find(
+            (item) =>
+              Number(item.dataset.messagePartIndex) === ${JSON.stringify(partIndex)}
+          );
+      if (!target) throw new Error("Message part not found: ${messageId}");
       target.dispatchEvent(new MouseEvent("contextmenu", {
         bubbles: true,
         cancelable: true,
@@ -676,12 +704,29 @@ async function run() {
             order: 2
           },
           {
+            id: "online-assistant-part-delete",
+            role: "assistant",
+            content: "PART ONE KEPT\\nPART TWO DELETE\\nPART THREE KEPT",
+            speech: "PART ONE KEPT\\nPART TWO DELETE\\nPART THREE KEPT",
+            emotion: "平静",
+            thought: "只删除中间这条气泡",
+            replyLines: [
+              "PART ONE KEPT",
+              "PART TWO DELETE",
+              "PART THREE KEPT"
+            ],
+            maxConsecutiveMessages: 3,
+            chatMode: "online",
+            createdAt: 1764630003500,
+            order: 3
+          },
+          {
             id: "online-assistant-delete",
             role: "assistant",
             content: "ONLINE ASSISTANT UNIQUE DELETE TOKEN",
             chatMode: "online",
             createdAt: 1764630004000,
-            order: 3
+            order: 4
           },
           {
             id: "offline-user-delete",
@@ -689,7 +734,7 @@ async function run() {
             content: "OFFLINE USER UNIQUE DELETE TOKEN",
             chatMode: "offline",
             createdAt: 1764630005000,
-            order: 4
+            order: 5
           },
           {
             id: "offline-assistant-keep",
@@ -697,7 +742,7 @@ async function run() {
             content: "OFFLINE ASSISTANT KEPT TOKEN",
             chatMode: "offline",
             createdAt: 1764630006000,
-            order: 5
+            order: 6
           },
           {
             id: "offline-user-keep",
@@ -705,7 +750,7 @@ async function run() {
             content: "OFFLINE USER KEPT TOKEN",
             chatMode: "offline",
             createdAt: 1764630007000,
-            order: 6
+            order: 7
           },
           {
             id: "offline-assistant-delete",
@@ -713,7 +758,7 @@ async function run() {
             content: "OFFLINE ASSISTANT UNIQUE DELETE TOKEN",
             chatMode: "offline",
             createdAt: 1764630008000,
-            order: 7
+            order: 8
           }
         ];
         await window.PocketLabStorage.saveMessagesForCharacter(
@@ -745,7 +790,7 @@ async function run() {
         "#chat-message-list-online .message-row[data-message-id]"
       ).length`,
     );
-    assert.equal(onlineRowCount, 4);
+    assert.equal(onlineRowCount, 5);
 
     await longPressMessage(cdp, "online-user-delete", 51);
     const firstPanel = await cdp.evaluate(`
@@ -765,10 +810,15 @@ async function run() {
             rect.right <= window.innerWidth + 1 &&
             rect.top >= -1 &&
             rect.bottom <= window.innerHeight + 1,
-          activeRow:
+          rowActive:
             document.querySelector(
               ".message-row[data-message-id='online-user-delete']"
-            )?.classList.contains("is-message-action-active") || false
+            )?.classList.contains("is-message-action-active") || false,
+          activeBubble:
+            document.querySelector(
+              ".message-row[data-message-id='online-user-delete'] " +
+              ".message-bubble.is-message-action-active"
+            )?.textContent.trim() || ""
         };
       })()
     `);
@@ -777,7 +827,8 @@ async function run() {
     assert.ok(firstPanel.title.length > 0);
     assert.ok(firstPanel.owner.length > 0);
     assert.equal(firstPanel.withinViewport, true);
-    assert.equal(firstPanel.activeRow, true);
+    assert.equal(firstPanel.rowActive, false);
+    assert.equal(firstPanel.activeBubble, "ONLINE USER UNIQUE DELETE TOKEN");
     const mobileScreenshot = await captureScreenshot(
       cdp,
       "message-actions-390x844.png",
@@ -803,6 +854,104 @@ async function run() {
       )`,
       "online user message removed",
     );
+
+    const partCountBeforeDelete = await cdp.evaluate(`
+      document.querySelectorAll(
+        ".message-row[data-message-id='online-assistant-part-delete'] " +
+        "[data-chat-message-target]"
+      ).length
+    `);
+    assert.equal(partCountBeforeDelete, 3);
+
+    await longPressMessage(
+      cdp,
+      "online-assistant-part-delete",
+      53,
+      true,
+      1,
+    );
+    const selectedPartState = await cdp.evaluate(`
+      (() => {
+        const row = document.querySelector(
+          ".message-row[data-message-id='online-assistant-part-delete']"
+        );
+        const parts = [...row.querySelectorAll("[data-chat-message-target]")];
+        return {
+          rowActive: row.classList.contains("is-message-action-active"),
+          activePartIndexes: parts
+            .filter((part) =>
+              part.classList.contains("is-message-action-active")
+            )
+            .map((part) => Number(part.dataset.messagePartIndex)),
+          texts: parts.map((part) => part.textContent.trim())
+        };
+      })()
+    `);
+    assert.equal(selectedPartState.rowActive, false);
+    assert.deepEqual(selectedPartState.activePartIndexes, [1]);
+    assert.deepEqual(selectedPartState.texts, [
+      "PART ONE KEPT",
+      "PART TWO DELETE",
+      "PART THREE KEPT",
+    ]);
+    await captureScreenshot(cdp, "single-bubble-action-390x844.png");
+
+    await confirmDeleteCurrentMessage(cdp);
+    await waitForValue(
+      cdp,
+      `document.querySelectorAll(
+        ".message-row[data-message-id='online-assistant-part-delete'] " +
+        "[data-chat-message-target]"
+      ).length === 2`,
+      "single assistant bubble removed",
+    );
+    const partialDeleteState = await cdp.evaluate(`
+      (async () => {
+        const row = document.querySelector(
+          ".message-row[data-message-id='online-assistant-part-delete']"
+        );
+        const messages = await window.PocketLabStorage.getMessages(
+          ${JSON.stringify(seed.primaryId)}
+        );
+        const stored = messages.find(
+          (message) => message.id === "online-assistant-part-delete"
+        );
+        return {
+          rowPresent: Boolean(row),
+          texts: [
+            ...row.querySelectorAll("[data-chat-message-target]")
+          ].map((part) => part.textContent.trim()),
+          persisted: stored
+            ? {
+                content: stored.content,
+                speech: stored.speech,
+                replyLines: stored.replyLines,
+                emotion: stored.emotion,
+                thought: stored.thought
+              }
+            : null
+        };
+      })()
+    `);
+    assert.equal(partialDeleteState.rowPresent, true);
+    assert.deepEqual(partialDeleteState.texts, [
+      "PART ONE KEPT",
+      "PART THREE KEPT",
+    ]);
+    assert.deepEqual(partialDeleteState.persisted?.replyLines, [
+      "PART ONE KEPT",
+      "PART THREE KEPT",
+    ]);
+    assert.equal(
+      partialDeleteState.persisted?.content,
+      "PART ONE KEPT\nPART THREE KEPT",
+    );
+    assert.equal(
+      partialDeleteState.persisted?.speech,
+      "PART ONE KEPT\nPART THREE KEPT",
+    );
+    assert.equal(partialDeleteState.persisted?.emotion, "平静");
+    assert.equal(partialDeleteState.persisted?.thought, "只删除中间这条气泡");
 
     await longPressMessage(cdp, "online-assistant-delete", 53);
     await chooseMessageAction(cdp, "delete", "actions");
@@ -992,7 +1141,13 @@ async function run() {
           ...document.querySelectorAll(
             "#chat-message-list-online .message-row[data-message-id]"
           )
-        ].map((row) => row.dataset.messageId)
+        ].map((row) => row.dataset.messageId),
+        partTexts: [
+          ...document.querySelectorAll(
+            ".message-row[data-message-id='online-assistant-part-delete'] " +
+            "[data-chat-message-target]"
+          )
+        ].map((part) => part.textContent.trim())
       }))()
     `);
     assert.equal(onlineAfterReload.ids.includes("online-user-delete"), false);
@@ -1002,6 +1157,13 @@ async function run() {
     );
     assert.ok(onlineAfterReload.ids.includes("online-user-keep"));
     assert.ok(onlineAfterReload.ids.includes("online-assistant-keep"));
+    assert.ok(
+      onlineAfterReload.ids.includes("online-assistant-part-delete"),
+    );
+    assert.deepEqual(onlineAfterReload.partTexts, [
+      "PART ONE KEPT",
+      "PART THREE KEPT",
+    ]);
 
     await switchChatMode(cdp, "offline");
     const offlineAfterReload = await cdp.evaluate(`

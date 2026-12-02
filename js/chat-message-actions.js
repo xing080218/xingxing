@@ -5,6 +5,7 @@
   const MOVE_TOLERANCE_PX = 10;
   const CLICK_SUPPRESSION_MS = 900;
   const MESSAGE_ROW_SELECTOR = ".message-row[data-message-id]";
+  const MESSAGE_TARGET_SELECTOR = "[data-chat-message-target]";
   const INTERACTIVE_TARGET_SELECTOR = [
     "button",
     "a",
@@ -22,10 +23,12 @@
   let initialized = false;
   let root = null;
   let activeMessageId = "";
-  let activeRow = null;
+  let activePartIndex = null;
+  let activeTarget = null;
   let previousFocus = null;
   let press = null;
   let suppressClickMessageId = "";
+  let suppressClickPartIndex = null;
   let suppressClickUntil = 0;
   let lastLongPressAt = 0;
   let busy = false;
@@ -34,12 +37,28 @@
     onDelete: async () => false,
   };
 
-  function findMessageRow(target) {
+  function readPartIndex(target) {
+    const rawIndex = target?.dataset?.messagePartIndex;
+    if (rawIndex === undefined || rawIndex === "") return null;
+    const partIndex = Number(rawIndex);
+    return Number.isInteger(partIndex) && partIndex >= 0 ? partIndex : null;
+  }
+
+  function findMessageTarget(target) {
     if (!(target instanceof Element)) return null;
-    const row = target.closest(MESSAGE_ROW_SELECTOR);
+    const messageTarget = target.closest(MESSAGE_TARGET_SELECTOR);
+    if (!messageTarget) return null;
+    const row = messageTarget.closest(MESSAGE_ROW_SELECTOR);
     if (!row) return null;
     if (!row.closest(".chat-mode-page.is-active")) return null;
-    return row;
+    const messageId = String(row.dataset.messageId || "").trim();
+    if (!messageId) return null;
+    return {
+      row,
+      target: messageTarget,
+      messageId,
+      partIndex: readPartIndex(messageTarget),
+    };
   }
 
   function startedOnInteractiveControl(target, row) {
@@ -48,12 +67,22 @@
     return Boolean(interactive && row.contains(interactive));
   }
 
-  function findActiveRow(messageId) {
-    return Array.from(document.querySelectorAll(MESSAGE_ROW_SELECTOR)).find(
-      (row) =>
-        row.dataset.messageId === messageId &&
-        row.closest(".chat-mode-page.is-active"),
+  function findActiveTarget(messageId, partIndex) {
+    const row = Array.from(document.querySelectorAll(MESSAGE_ROW_SELECTOR)).find(
+      (candidate) =>
+        candidate.dataset.messageId === messageId &&
+        candidate.closest(".chat-mode-page.is-active"),
     );
+    if (!row) return null;
+    const targets = Array.from(
+      row.querySelectorAll(MESSAGE_TARGET_SELECTOR),
+    );
+    const target =
+      partIndex === null
+        ? targets[0]
+        : targets.find((candidate) => readPartIndex(candidate) === partIndex);
+    if (!target) return null;
+    return { row, target, messageId, partIndex };
   }
 
   function clearPress() {
@@ -125,7 +154,7 @@
           <div>
             <h2 id="chat-message-actions-title">消息操作</h2>
             <p id="chat-message-actions-description">
-              只处理这一条消息，不会删除同轮其他内容。
+              只处理选中的这一条，其他消息和气泡都会保留。
             </p>
           </div>
           <button
@@ -157,7 +186,7 @@
               </svg>
             </span>
             <span>
-              <strong>删除这条消息</strong>
+              <strong>删除选中的这一条</strong>
               <small data-chat-message-actions-owner>删除后无法恢复</small>
             </span>
           </button>
@@ -178,7 +207,7 @@
           <div class="chat-message-actions-warning" role="alert">
             <span aria-hidden="true">!</span>
             <p>
-              <strong>确认删除这条消息？</strong>
+              <strong>确认删除选中的这一条？</strong>
               删除后会立即写入本机，刷新页面也不会恢复。
             </p>
           </div>
@@ -213,27 +242,38 @@
     }
   }
 
-  function openForMessage(messageId) {
+  function openForMessage(messageId, partIndex = null) {
     const normalizedId = String(messageId || "").trim();
     if (!normalizedId || !root || !canOpenMessage(normalizedId)) return false;
+    const normalizedPartIndex =
+      partIndex === null || partIndex === undefined || partIndex === ""
+        ? null
+        : Number(partIndex);
+    if (
+      normalizedPartIndex !== null &&
+      (!Number.isInteger(normalizedPartIndex) || normalizedPartIndex < 0)
+    ) {
+      return false;
+    }
 
-    const row = findActiveRow(normalizedId);
-    if (!row) return false;
+    const targetInfo = findActiveTarget(normalizedId, normalizedPartIndex);
+    if (!targetInfo) return false;
 
-    activeRow?.classList.remove("is-message-action-active");
-    activeRow = row;
+    activeTarget?.classList.remove("is-message-action-active");
+    activeTarget = targetInfo.target;
     activeMessageId = normalizedId;
+    activePartIndex = normalizedPartIndex;
     previousFocus =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null;
-    activeRow.classList.add("is-message-action-active");
+    activeTarget.classList.add("is-message-action-active");
 
     const owner = root.querySelector("[data-chat-message-actions-owner]");
     if (owner) {
-      owner.textContent = row.classList.contains("message-row-user")
+      owner.textContent = targetInfo.row.classList.contains("message-row-user")
         ? "这是你发送的消息，删除后无法恢复"
-        : "这是角色发送的消息，删除后无法恢复";
+        : "这是角色发送的一条气泡，删除后无法恢复";
     }
     setBusy(false);
     setView("actions");
@@ -245,9 +285,10 @@
   function close(options = {}) {
     if (busy && !options.force) return false;
     clearPress();
-    activeRow?.classList.remove("is-message-action-active");
-    activeRow = null;
+    activeTarget?.classList.remove("is-message-action-active");
+    activeTarget = null;
     activeMessageId = "";
+    activePartIndex = null;
     if (!root) return true;
     root.hidden = true;
     root.setAttribute("aria-hidden", "true");
@@ -265,22 +306,27 @@
     press.longPressed = true;
     lastLongPressAt = Date.now();
     suppressClickMessageId = pressed.messageId;
+    suppressClickPartIndex = pressed.partIndex;
     suppressClickUntil = Date.now() + CLICK_SUPPRESSION_MS;
-    openForMessage(pressed.messageId);
+    openForMessage(pressed.messageId, pressed.partIndex);
   }
 
   function handlePointerDown(event) {
     if (!root || !root.hidden || busy) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
-    const row = findMessageRow(event.target);
-    if (!row || startedOnInteractiveControl(event.target, row)) return;
+    const targetInfo = findMessageTarget(event.target);
+    if (
+      !targetInfo ||
+      startedOnInteractiveControl(event.target, targetInfo.row)
+    ) {
+      return;
+    }
 
     clearPress();
-    const messageId = String(row.dataset.messageId || "").trim();
-    if (!messageId) return;
     const pressed = {
       pointerId: event.pointerId,
-      messageId,
+      messageId: targetInfo.messageId,
+      partIndex: targetInfo.partIndex,
       clientX: event.clientX,
       clientY: event.clientY,
       longPressed: false,
@@ -308,14 +354,17 @@
   }
 
   function handleContextMenu(event) {
-    const row = findMessageRow(event.target);
-    if (!row || startedOnInteractiveControl(event.target, row)) return;
+    const targetInfo = findMessageTarget(event.target);
+    if (
+      !targetInfo ||
+      startedOnInteractiveControl(event.target, targetInfo.row)
+    ) {
+      return;
+    }
     event.preventDefault();
     clearPress();
-    const messageId = String(row.dataset.messageId || "").trim();
-    if (!messageId) return;
     if (Date.now() - lastLongPressAt < CLICK_SUPPRESSION_MS) return;
-    openForMessage(messageId);
+    openForMessage(targetInfo.messageId, targetInfo.partIndex);
   }
 
   function handleClickCapture(event) {
@@ -324,8 +373,14 @@
       return;
     }
     if (root?.contains(event.target)) return;
-    const row = findMessageRow(event.target);
-    if (!row || row.dataset.messageId !== suppressClickMessageId) return;
+    const targetInfo = findMessageTarget(event.target);
+    if (
+      !targetInfo ||
+      targetInfo.messageId !== suppressClickMessageId ||
+      targetInfo.partIndex !== suppressClickPartIndex
+    ) {
+      return;
+    }
     event.preventDefault();
     event.stopImmediatePropagation();
   }
@@ -362,9 +417,10 @@
   async function confirmDelete() {
     if (busy || !activeMessageId) return;
     const messageId = activeMessageId;
+    const partIndex = activePartIndex;
     setBusy(true);
     try {
-      await config.onDelete(messageId);
+      await config.onDelete({ messageId, partIndex });
     } catch (error) {
       console.error("删除单条聊天消息失败。", error);
     } finally {

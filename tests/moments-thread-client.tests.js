@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const client = require("../js/moments-thread-client.js");
+const client = require("../js/moments-thread-client-v2.js");
 
 const CHARACTER_ID = "character-thread-test";
 const MOMENT_ID = "moment-thread-test";

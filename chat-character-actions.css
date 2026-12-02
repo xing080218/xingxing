@@ -198,8 +198,8 @@
   width: fit-content;
   padding: 4px 8px;
   border-radius: 999px;
-  color: #28765e;
-  background: #e0f7ee;
+  color: #285c76;
+  background: #e0eff7;
   font-size: 9px;
   font-weight: 750;
 }
@@ -277,14 +277,14 @@
 }
 
 .character-block-action.is-blocked {
-  border-color: rgba(49, 126, 105, 0.2);
-  color: #276b58;
-  background: #dff5ed;
-  box-shadow: 0 12px 24px rgba(54, 126, 106, 0.12);
+  border-color: rgba(49, 100, 126, 0.2);
+  color: #27546b;
+  background: #dfeef5;
+  box-shadow: 0 12px 24px rgba(54, 102, 126, 0.12);
 }
 
 .character-block-action.is-blocked:hover:not(:disabled) {
-  background: #d3eee5;
+  background: #d3e5ee;
 }
 
 .character-block-action:disabled {

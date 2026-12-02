@@ -101,7 +101,7 @@
   padding: 0 20px 0 0;
   border: 0;
   outline: 0;
-  color: #3b5047;
+  color: #3b4950;
   background: transparent;
   font-size: 9px;
   font-weight: 700;
@@ -110,7 +110,7 @@
 .world-book-search-field:focus-within,
 .world-book-filter-field:focus-within {
   border-color: var(--jade);
-  box-shadow: 0 0 0 3px rgba(28, 117, 97, 0.1);
+  box-shadow: 0 0 0 3px rgba(28, 87, 117, 0.1);
 }
 
 .world-book-status {
@@ -136,9 +136,9 @@
 }
 
 .world-book-status[data-state="success"] {
-  border-color: rgba(28, 117, 97, 0.2);
-  color: #3d6859;
-  background: rgba(219, 238, 231, 0.82);
+  border-color: rgba(28, 87, 117, 0.2);
+  color: #3d5a68;
+  background: rgba(219, 232, 238, 0.82);
 }
 
 .world-book-status[data-state="success"] strong {
@@ -174,7 +174,7 @@
 }
 
 .world-book-state strong {
-  color: #35443d;
+  color: #353f44;
   font-size: 12px;
 }
 
@@ -194,7 +194,7 @@
   border: 1px solid var(--line);
   border-radius: 15px;
   background: rgba(255, 255, 255, 0.86);
-  box-shadow: 0 7px 18px rgba(52, 72, 64, 0.055);
+  box-shadow: 0 7px 18px rgba(52, 65, 72, 0.055);
 }
 
 .world-book-card-top {
@@ -229,7 +229,7 @@
   padding: 4px 7px;
   border: 1px solid transparent;
   border-radius: 7px;
-  color: #486859;
+  color: #485d68;
   background: transparent;
   font-size: 8px;
   font-weight: 750;
@@ -267,14 +267,14 @@
 .world-book-content summary,
 .world-book-users {
   margin-top: 8px;
-  color: #68776f;
+  color: #687277;
   font-size: 8px;
   line-height: 1.5;
 }
 
 .world-book-content summary {
   width: max-content;
-  color: #426c5d;
+  color: #425e6c;
   font-weight: 750;
   cursor: pointer;
 }
@@ -313,7 +313,7 @@
 
 .world-book-modal-card select:focus {
   border-color: var(--jade);
-  box-shadow: 0 0 0 3px rgba(28, 117, 97, 0.12);
+  box-shadow: 0 0 0 3px rgba(28, 87, 117, 0.12);
 }
 
 .world-book-modal-card .field.has-error select {
@@ -346,13 +346,13 @@
 .character-world-book-field select:focus,
 .character-self-profile-field select:focus {
   border-color: var(--jade);
-  box-shadow: 0 0 0 3px rgba(28, 117, 97, 0.12);
+  box-shadow: 0 0 0 3px rgba(28, 87, 117, 0.12);
 }
 
 .character-world-book-summary {
   display: block !important;
   overflow: hidden !important;
-  color: #4e7466 !important;
+  color: #4e6774 !important;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

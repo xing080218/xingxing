@@ -898,6 +898,40 @@
     };
   }
 
+  function getMomentStats(dataOrMoment) {
+    const moment =
+      dataOrMoment &&
+      typeof dataOrMoment === "object" &&
+      Array.isArray(dataOrMoment.moments)
+        ? null
+        : normalizeMoment(dataOrMoment);
+    if (!moment) {
+      return { replyCount: 0, likeCount: 0 };
+    }
+    if (moment.authorType === AUTHOR_TYPE.CHARACTER) {
+      return { replyCount: 0, likeCount: 0 };
+    }
+
+    const sentInteractions = moment.interactions.filter(
+      (interaction) => interaction.status === INTERACTION_STATUS.SENT,
+    );
+    const commentReplyCount = sentInteractions.reduce(
+      (count, interaction) =>
+        count +
+        (interaction.comment ? 1 : 0) +
+        interaction.replies.filter(
+          (reply) => reply.status === REPLY_STATUS.SENT,
+        ).length,
+      0,
+    );
+    return {
+      replyCount: commentReplyCount,
+      likeCount: sentInteractions.filter(
+        (interaction) => interaction.liked,
+      ).length,
+    };
+  }
+
   return Object.freeze({
     APP_DATA_ID,
     VERSION,
@@ -941,5 +975,6 @@
     findThread,
     recoverInterruptedInteractions,
     recoverInterruptedReplies,
+    getMomentStats,
   });
 });

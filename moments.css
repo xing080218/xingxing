@@ -138,6 +138,25 @@
   text-align: center;
 }
 
+.moment-stats {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+  margin: 11px 0 0;
+  padding-top: 9px;
+  border-top: 1px solid rgba(193, 220, 232, 0.72);
+  color: #668899;
+  font-size: 10px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.moment-stats-separator {
+  color: #a8bdc7;
+}
+
 .moment-interactions {
   display: grid;
   gap: 9px;

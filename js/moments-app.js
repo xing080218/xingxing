@@ -377,7 +377,12 @@
       );
     if (photoGrid) article.append(photoGrid);
 
-    const interactions = createInteractionsPanel(post);
+    const stats = createMomentStats(post);
+    if (stats) article.append(stats);
+    const interactions =
+      post.authorType === root.PocketLabMomentsModel.AUTHOR_TYPE.USER
+        ? createInteractionsPanel(post)
+        : null;
     if (interactions) article.append(interactions);
     return article;
   }
@@ -490,6 +495,29 @@
     const label = "让所有角色发布新朋友圈";
     button.setAttribute("aria-label", label);
     button.title = label;
+  }
+
+  function createMomentStats(post) {
+    if (
+      post.authorType !==
+      root.PocketLabMomentsModel.AUTHOR_TYPE.USER
+    ) {
+      return null;
+    }
+    const stats = root.PocketLabMomentsModel.getMomentStats(post);
+    const panel = root.document.createElement("p");
+    panel.className = "moment-stats";
+
+    const replyCount = root.document.createElement("span");
+    replyCount.textContent = `${stats.replyCount} 条回复`;
+    const likeCount = root.document.createElement("span");
+    likeCount.textContent = `${stats.likeCount} 人点赞`;
+    const separator = root.document.createElement("span");
+    separator.className = "moment-stats-separator";
+    separator.setAttribute("aria-hidden", "true");
+    separator.textContent = "·";
+    panel.append(replyCount, separator, likeCount);
+    return panel;
   }
 
   function createInteractionsPanel(post) {

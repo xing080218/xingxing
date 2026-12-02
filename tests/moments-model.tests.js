@@ -179,7 +179,43 @@ function runTests() {
     characterMoment.authorAvatarId,
     "avatar-character-author",
   );
-  assert.deepEqual(characterMoment.interactions, []);
+  assert.equal(characterMoment.interactions.length, 1);
+  assert.equal(
+    characterMoment.interactions[0].characterId,
+    "character-author",
+  );
+  assert.equal(
+    characterMoment.interactions[0].characterName,
+    "占位角色",
+  );
+  assert.equal(characterMoment.interactions[0].comment, "");
+  assert.equal(
+    characterMoment.interactions[0].status,
+    model.INTERACTION_STATUS.SENT,
+  );
+  assert.deepEqual(characterMoment.interactions[0].replies, []);
+
+  const legacyCharacterMoment = model.normalizeMoment({
+    id: "legacy-character-moment",
+    authorType: model.AUTHOR_TYPE.CHARACTER,
+    authorId: "legacy-character",
+    authorName: "旧角色",
+    content: "旧版角色动态没有作者线程",
+    imageIds: [],
+    createdAt: 5100,
+    updatedAt: 5200,
+    interactions: [],
+  });
+  assert.equal(legacyCharacterMoment.interactions.length, 1);
+  assert.equal(
+    legacyCharacterMoment.interactions[0].characterId,
+    "legacy-character",
+  );
+  assert.equal(legacyCharacterMoment.interactions[0].comment, "");
+  assert.equal(
+    legacyCharacterMoment.interactions[0].createdAt,
+    legacyCharacterMoment.createdAt,
+  );
 
   const batchData = model.addMoments(normalized, [
     characterMoment,

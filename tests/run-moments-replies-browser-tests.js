@@ -16,6 +16,14 @@ const FIRST_REPLY = "First saved reply";
 const SECOND_REPLY = "Second saved reply";
 const FIRST_CHARACTER_REPLY = "第一条角色回复";
 const RETRY_CHARACTER_REPLY = "重试成功后的角色回复";
+const GENERATED_CHARACTER_MOMENT = "Generated character Moment";
+const CHARACTER_MOMENT_USER_REPLY = "My reply to the character Moment";
+const CHARACTER_MOMENT_FAILED_USER_REPLY =
+  "A reply that needs a character retry";
+const CHARACTER_MOMENT_AUTHOR_REPLY =
+  "The character replied to my comment";
+const CHARACTER_MOMENT_RETRY_REPLY =
+  "The character answered after retry";
 
 const sleep = (milliseconds) =>
   new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -306,10 +314,33 @@ function buildInjectedScript() {
         });
       }
 
-      const content =
-        globalThis.__momentsChatRequestCount === 1
-          ? "<emotion>开心</emotion><speech>${FIRST_CHARACTER_REPLY}</speech><thought>这是隐藏心声</thought>"
-          : "<speech>${RETRY_CHARACTER_REPLY}</speech>";
+      const lastMessage =
+        Array.isArray(requestBody.messages)
+          ? requestBody.messages[requestBody.messages.length - 1]
+          : null;
+      const prompt =
+        lastMessage && typeof lastMessage.content === "string"
+          ? lastMessage.content
+          : "";
+      let content;
+      if (prompt.includes("本人的朋友圈写一条新动态")) {
+        content = ${JSON.stringify(GENERATED_CHARACTER_MOMENT)};
+      } else if (
+        prompt.includes(${JSON.stringify(CHARACTER_MOMENT_FAILED_USER_REPLY)})
+      ) {
+        content = ${JSON.stringify(CHARACTER_MOMENT_RETRY_REPLY)};
+      } else if (
+        prompt.includes(${JSON.stringify(CHARACTER_MOMENT_USER_REPLY)})
+      ) {
+        content = ${JSON.stringify(CHARACTER_MOMENT_AUTHOR_REPLY)};
+      } else if (prompt.includes(${JSON.stringify(SECOND_REPLY)})) {
+        content = ${JSON.stringify(RETRY_CHARACTER_REPLY)};
+      } else {
+        content =
+          "<emotion>开心</emotion><speech>" +
+          ${JSON.stringify(FIRST_CHARACTER_REPLY)} +
+          "</speech><thought>这是隐藏心声</thought>";
+      }
       return new Response(JSON.stringify({
         ok: true,
         content
@@ -399,6 +430,54 @@ async function sendReply(cdp, content) {
       input.value = ${JSON.stringify(content)};
       input.dispatchEvent(new Event("input", { bubbles: true }));
       const submit = document.querySelector('[data-submit-moment-reply]');
+      submit.click();
+      submit.click();
+    })()
+  `);
+}
+
+function generatedCharacterMomentCardExpression() {
+  return `[...document.querySelectorAll(
+    '.moment-card[data-author-type="character"]'
+  )].find((card) =>
+    card.querySelector(".moment-author-copy strong")?.textContent ===
+      "Reply Test Role" &&
+    card.querySelector(".moment-content")?.textContent ===
+      ${JSON.stringify(GENERATED_CHARACTER_MOMENT)}
+  )`;
+}
+
+async function openGeneratedCharacterMomentReplyComposer(cdp) {
+  await cdp.evaluate(`
+    (() => {
+      const card = ${generatedCharacterMomentCardExpression()};
+      if (!card?.querySelector("[data-moment-reply-input]")) {
+        card?.querySelector("[data-moment-reply-toggle]")?.click();
+      }
+    })()
+  `);
+  await waitForValue(
+    cdp,
+    `Boolean(
+      ${generatedCharacterMomentCardExpression()}?.querySelector(
+        "[data-moment-reply-input]"
+      )
+    )`,
+    "character Moment reply composer",
+  );
+}
+
+async function sendGeneratedCharacterMomentReply(cdp, content) {
+  await cdp.evaluate(`
+    (() => {
+      const card = ${generatedCharacterMomentCardExpression()};
+      const input = card?.querySelector("[data-moment-reply-input]");
+      const submit = card?.querySelector("[data-submit-moment-reply]");
+      if (!input || !submit) {
+        throw new Error("Character Moment reply composer is unavailable.");
+      }
+      input.value = ${JSON.stringify(content)};
+      input.dispatchEvent(new Event("input", { bubbles: true }));
       submit.click();
       submit.click();
     })()
@@ -850,9 +929,7 @@ async function run() {
     );
     await waitForValue(
       cdp,
-      `Boolean(document.querySelector(
-        '.moment-card[data-author-type="character"] .moment-content'
-      ))`,
+      `Boolean(${generatedCharacterMomentCardExpression()})`,
       "generated character Moment card",
     );
     const generationNoticeCount = await cdp.evaluate(
@@ -861,9 +938,7 @@ async function run() {
     assert.equal(generationNoticeCount, 0);
     const generatedMoment = await cdp.evaluate(`
       (() => {
-        const card = document.querySelector(
-          '.moment-card[data-author-type="character"]'
-        );
+        const card = ${generatedCharacterMomentCardExpression()};
         return {
           authorName:
             card?.querySelector(".moment-author-copy strong")?.textContent || "",
@@ -879,8 +954,8 @@ async function run() {
     `);
     assert.deepEqual(generatedMoment, {
       authorName: "Reply Test Role",
-      content: RETRY_CHARACTER_REPLY,
-      hasReplyControls: false,
+      content: GENERATED_CHARACTER_MOMENT,
+      hasReplyControls: true,
       hasStats: false,
       hasInteractions: false,
     });
@@ -904,9 +979,127 @@ async function run() {
     assert.deepEqual(generatedPersisted, {
       version: 6,
       authorName: "Reply Test Role",
-      content: RETRY_CHARACTER_REPLY,
-      interactionCount: 0,
+      content: GENERATED_CHARACTER_MOMENT,
+      interactionCount: 1,
     });
+
+    const characterMomentRequestStart = await cdp.evaluate(
+      `globalThis.__momentsChatRequestCount`,
+    );
+    await openGeneratedCharacterMomentReplyComposer(cdp);
+    await sendGeneratedCharacterMomentReply(
+      cdp,
+      CHARACTER_MOMENT_USER_REPLY,
+    );
+    await waitForValue(
+      cdp,
+      `[...(
+        ${generatedCharacterMomentCardExpression()}?.querySelectorAll(
+          ".moment-comment-reply.is-user"
+        ) || []
+      )].some((row) =>
+        row.textContent.includes(${JSON.stringify(CHARACTER_MOMENT_USER_REPLY)})
+      )`,
+      "saved reply under character Moment",
+    );
+    await waitForValue(
+      cdp,
+      `Boolean(
+        ${generatedCharacterMomentCardExpression()}?.querySelector(
+          ".moment-thread-reply-pending"
+        )
+      )`,
+      "character Moment author pending state",
+    );
+    await waitForValue(
+      cdp,
+      `globalThis.__momentsChatRequestCount === ${
+        characterMomentRequestStart + 1
+      }`,
+      "one request for character Moment reply",
+    );
+    await waitForValue(
+      cdp,
+      `[...(
+        ${generatedCharacterMomentCardExpression()}?.querySelectorAll(
+          ".moment-comment-reply.is-character"
+        ) || []
+      )].some((row) =>
+        row.textContent.includes(${JSON.stringify(CHARACTER_MOMENT_AUTHOR_REPLY)})
+      )`,
+      "character Moment author reply",
+    );
+    const characterMomentPrompt = await cdp.evaluate(`
+      globalThis.__momentsChatRequests.at(-1)?.messages?.at(-1)?.content || ""
+    `);
+    assert.match(characterMomentPrompt, /这是你发布的一条朋友圈/u);
+    assert.match(characterMomentPrompt, /朋友圈正文/u);
+    assert.match(
+      characterMomentPrompt,
+      new RegExp(CHARACTER_MOMENT_USER_REPLY, "u"),
+    );
+    assert.doesNotMatch(characterMomentPrompt, /你在评论区的原评论/u);
+
+    await cdp.evaluate(`globalThis.__momentsChatShouldFail = true`);
+    await openGeneratedCharacterMomentReplyComposer(cdp);
+    await sendGeneratedCharacterMomentReply(
+      cdp,
+      CHARACTER_MOMENT_FAILED_USER_REPLY,
+    );
+    await waitForValue(
+      cdp,
+      `[...(
+        ${generatedCharacterMomentCardExpression()}?.querySelectorAll(
+          ".moment-comment-reply.is-user"
+        ) || []
+      )].some((row) =>
+        row.textContent.includes(
+          ${JSON.stringify(CHARACTER_MOMENT_FAILED_USER_REPLY)}
+        )
+      )`,
+      "character Moment failed reply retained",
+    );
+    await waitForValue(
+      cdp,
+      `Boolean(
+        ${generatedCharacterMomentCardExpression()}?.querySelector(
+          ".moment-thread-reply-failure [data-retry-moment-thread-reply]"
+        )
+      )`,
+      "character Moment author reply failure",
+    );
+    assert.equal(
+      await cdp.evaluate(`globalThis.__momentsChatRequestCount`),
+      characterMomentRequestStart + 2,
+      "A failed character Moment author reply should issue one request.",
+    );
+
+    await cdp.evaluate(`
+      (() => {
+        globalThis.__momentsChatShouldFail = false;
+        ${generatedCharacterMomentCardExpression()}?.querySelector(
+          "[data-retry-moment-thread-reply]"
+        )?.click();
+      })()
+    `);
+    await waitForValue(
+      cdp,
+      `!${generatedCharacterMomentCardExpression()}?.querySelector(
+        ".moment-thread-reply-failure"
+      ) && [...(
+        ${generatedCharacterMomentCardExpression()}?.querySelectorAll(
+          ".moment-comment-reply.is-character"
+        ) || []
+      )].some((row) =>
+        row.textContent.includes(${JSON.stringify(CHARACTER_MOMENT_RETRY_REPLY)})
+      )`,
+      "character Moment author reply after retry",
+    );
+    assert.equal(
+      await cdp.evaluate(`globalThis.__momentsChatRequestCount`),
+      characterMomentRequestStart + 3,
+      "The character Moment retry should issue one request.",
+    );
 
     await cdp.send("Page.reload", { ignoreCache: true });
     await waitForValue(
@@ -922,10 +1115,75 @@ async function run() {
     await openMoments(cdp);
     await waitForValue(
       cdp,
-      `document.querySelector(
-        '.moment-card[data-author-type="character"] .moment-content'
-      )?.textContent.includes(${JSON.stringify(RETRY_CHARACTER_REPLY)})`,
+      `Boolean(${generatedCharacterMomentCardExpression()})`,
       "persisted generated character Moment",
+    );
+    await waitForValue(
+      cdp,
+      `[...(
+        ${generatedCharacterMomentCardExpression()}?.querySelectorAll(
+          ".moment-comment-reply.is-user"
+        ) || []
+      )].length === 2 && [...(
+        ${generatedCharacterMomentCardExpression()}?.querySelectorAll(
+          ".moment-comment-reply.is-character"
+        ) || []
+      )].length === 2`,
+      "persisted character Moment author thread",
+    );
+    assert.equal(
+      await cdp.evaluate(
+        `Boolean(
+          ${generatedCharacterMomentCardExpression()}?.querySelector(
+            ".moment-thread-reply-failure"
+          )
+        )`,
+      ),
+      false,
+      "A retried character Moment reply must not reappear as failed.",
+    );
+    assert.deepEqual(
+      await cdp.evaluate(`
+        (() => {
+          const card = ${generatedCharacterMomentCardExpression()};
+          return {
+            hasStats: Boolean(card?.querySelector(".moment-stats")),
+            hasInteractions: Boolean(
+              card?.querySelector(".moment-interactions")
+            ),
+            hasAuthorThread: Boolean(
+              card?.querySelector(
+                '.moment-character-thread [data-thread-type="character-moment"]'
+              )
+            )
+          };
+        })()
+      `),
+      {
+        hasStats: false,
+        hasInteractions: false,
+        hasAuthorThread: true,
+      },
+    );
+    assert.deepEqual(
+      await cdp.evaluate(`
+        (() => {
+          const card = ${generatedCharacterMomentCardExpression()};
+          const thread = card?.querySelector(".moment-character-thread");
+          return {
+            documentFits:
+              document.documentElement.scrollWidth <= window.innerWidth + 1,
+            cardFits: card ? card.scrollWidth <= card.clientWidth + 1 : false,
+            threadFits:
+              thread ? thread.scrollWidth <= thread.clientWidth + 1 : false
+          };
+        })()
+      `),
+      {
+        documentFits: true,
+        cardFits: true,
+        threadFits: true,
+      },
     );
     await sleep(1300);
     const generationScreenshot = await captureScreenshot(
@@ -948,7 +1206,7 @@ async function run() {
     `);
     assert.deepEqual(desktopLayout, {
       documentFits: true,
-      replyCount: 4,
+      replyCount: 8,
       characterMomentCount: 2,
     });
     const desktopScreenshot = await captureScreenshot(

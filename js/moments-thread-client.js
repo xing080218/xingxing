@@ -37,6 +37,15 @@
       .join("");
   }
 
+  function isCharacterAuthorThread(moment, interaction) {
+    return Boolean(
+      moment?.authorType === "character" &&
+        cleanText(moment.authorId, 200) &&
+        cleanText(moment.authorId, 200) ===
+          cleanText(interaction?.characterId, 200),
+    );
+  }
+
   function messageText(message) {
     if (!message || typeof message !== "object") return "";
     if (
@@ -94,6 +103,10 @@
     const momentContent = cleanText(moment?.content, 2000);
     const originalComment = cleanText(interaction?.comment, 600);
     const latestReply = cleanText(userReply?.content, MAX_REPLY_LENGTH);
+    const characterMomentThread = isCharacterAuthorThread(
+      moment,
+      interaction,
+    );
     const imageCount = Array.isArray(moment?.imageIds)
       ? new Set(
           moment.imageIds.filter(
@@ -102,9 +115,8 @@
         ).size
       : 0;
 
-    if (!characterName) return "";
-    if (!originalComment) return "";
-    if (!latestReply) return "";
+    if (!characterName || !latestReply) return "";
+    if (!characterMomentThread && !originalComment) return "";
 
     const thread = threadReplies(interaction)
       .map((reply) => {
@@ -115,6 +127,23 @@
     const photoContext = imageCount
       ? `朋友圈包含 ${imageCount} 张照片；照片不会以文字或二进制形式提供给模型，请不要猜测照片画面。`
       : "";
+
+    if (characterMomentThread) {
+      return [
+        `你正在扮演“${characterName}”，这是你发布的一条朋友圈。`,
+        "用户“我”在你发布的朋友圈下留言，请你作为动态作者，在评论区自然回复。",
+        "请结合角色人设、世界书、本人设定和最近聊天，只回应我最新一条留言，并延续当前回复线程。",
+        "只输出一条纯文本回复：不要输出 XML、JSON、Markdown、角色名、引号包裹、解释、前后缀或格式说明。",
+        "不要替我说话，也不要重复整段动态。",
+        "朋友圈正文：",
+        momentContent || "（这条动态没有文字，只包含照片。）",
+        photoContext,
+        thread ? `当前朋友圈回复线程：\n${thread}` : "",
+        `我最新留言：${latestReply}`,
+      ]
+        .filter(Boolean)
+        .join("\n");
+    }
 
     return [
       `你正在扮演“${characterName}”，和用户“我”在朋友圈评论区继续对话。`,
@@ -169,7 +198,7 @@
       userReply,
     });
     if (!prompt) {
-      throw new Error("朋友圈线程请求缺少角色评论或用户最新回复。");
+      throw new Error("朋友圈线程请求缺少动态、角色评论或用户最新回复。");
     }
 
     const history = buildRecentContext(messages);
@@ -386,6 +415,7 @@
     MAX_THREAD_REPLIES,
     MAX_REPLY_LENGTH,
     normalizeConfig,
+    isCharacterAuthorThread,
     buildRecentContext,
     buildThreadPrompt,
     buildRequestBody,

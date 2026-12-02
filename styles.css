@@ -3429,7 +3429,7 @@ svg {
   overflow: hidden;
   border-radius: 18px;
   color: #f9fbf8;
-  background: #1b3a4a;
+  background: #8ab4c7;
 }
 
 .guide-hero::after {
@@ -3529,6 +3529,7 @@ svg {
 
 .guide-action {
   margin-top: 21px;
+  background: #8ab4c7;
 }
 
 .toast {

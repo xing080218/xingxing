@@ -420,6 +420,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\provider-timeout
 - 正式项目为 `xingxing`，正式网址为 `https://yingxingyu.com/`；项目保持公开访问，不启用 SSO 或密码保护，除非用户明确要求。
 - 测试网址为 `https://test.yingxingyu.com/`；对应分支为 `test`，DNS 和 HTTPS 已启用。每次合并后先等待 Vercel 部署完成，再用真实浏览器分别检查电脑和手机尺寸。
 - 本机 PowerShell、Windows `curl` 或 Node 出现证书/Schannel 错误时，先改用无头 Chrome 访问测试网址；Chrome 能加载页面且后续改动会触发 Vercel 部署时，不为本机工具错误重配 DNS。
+- Git 推送遇到 `SEC_E_NO_CREDENTIALS` 时，使用 `work/.tools/mingit` 的 OpenSSL 后端并临时加载系统根证书 PEM；PEM 放在已忽略的 `work/`，不得关闭 SSL 校验或提交证书文件。创建 MR 使用 GitHub API，令牌只在进程内使用且不得输出。
 - 自有域名的根域名使用阿里云 A 记录指向 Vercel，`www` 使用 CNAME；根域名是当前唯一正式入口，`www` 未完成稳定验证前不要发给用户。
 - 若中国大陆网络把 `vercel.app` 域名解析到异常地址，先确认 DNS 结果；`yingxingyu.com` 已作为长期入口，不能把错误 IP 写进代码。
 - `xingxing-tan.vercel.app` 超时但外部检查为 `Ready` 且健康接口返回 200 时，判断为用户网络到 `vercel.app` 的线路或域名拦截，不要反复重新部署；临时测试可用 Cloudflare Quick Tunnel 指向本机 `http://127.0.0.1:4176`，必须明确它依赖本机服务和隧道进程，永久访问使用 `https://yingxingyu.com/`。

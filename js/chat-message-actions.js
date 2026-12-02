@@ -4,8 +4,13 @@
   const LONG_PRESS_DELAY_MS = 560;
   const MOVE_TOLERANCE_PX = 10;
   const CLICK_SUPPRESSION_MS = 900;
+  const DELETE_BUTTON_SIZE_PX = 34;
+  const DELETE_BUTTON_GAP_PX = 7;
+  const DELETE_BUTTON_EDGE_PX = 7;
   const MESSAGE_ROW_SELECTOR = ".message-row[data-message-id]";
   const MESSAGE_TARGET_SELECTOR = "[data-chat-message-target]";
+  const ACTIVE_ROW_CLASS = "has-inline-message-delete";
+  const ACTIVE_TARGET_CLASS = "is-message-action-active";
   const INTERACTIVE_TARGET_SELECTOR = [
     "button",
     "a",
@@ -22,10 +27,11 @@
 
   let initialized = false;
   let root = null;
+  let deleteButton = null;
   let activeMessageId = "";
   let activePartIndex = null;
   let activeTarget = null;
-  let previousFocus = null;
+  let activeRow = null;
   let press = null;
   let suppressClickMessageId = "";
   let suppressClickPartIndex = null;
@@ -74,9 +80,7 @@
         candidate.closest(".chat-mode-page.is-active"),
     );
     if (!row) return null;
-    const targets = Array.from(
-      row.querySelectorAll(MESSAGE_TARGET_SELECTOR),
-    );
+    const targets = Array.from(row.querySelectorAll(MESSAGE_TARGET_SELECTOR));
     const target =
       partIndex === null
         ? targets[0]
@@ -90,40 +94,14 @@
     press = null;
   }
 
-  function setView(viewName) {
-    if (!root) return;
-    root.querySelectorAll("[data-chat-message-actions-view]").forEach((view) => {
-      const isCurrent = view.dataset.chatMessageActionsView === viewName;
-      view.hidden = !isCurrent;
-    });
-    root.dataset.view = viewName;
-    if (viewName === "confirm") {
-      window.requestAnimationFrame(() => {
-        root
-          ?.querySelector("[data-chat-message-action='confirm']")
-          ?.focus();
-      });
-      return;
-    }
-    window.requestAnimationFrame(() => {
-      root
-        ?.querySelector("[data-chat-message-action='delete']")
-        ?.focus();
-    });
-  }
-
   function setBusy(nextBusy) {
-    if (!root) return;
     busy = Boolean(nextBusy);
+    if (!root) return;
     root.dataset.busy = String(busy);
-    root.querySelectorAll("[data-chat-message-action]").forEach((button) => {
-      button.disabled = busy;
-    });
-    const confirmButton = root.querySelector(
-      "[data-chat-message-action='confirm']",
-    );
-    if (confirmButton) {
-      confirmButton.textContent = busy ? "正在删除..." : "确认删除";
+    if (deleteButton) {
+      deleteButton.disabled = busy;
+      deleteButton.setAttribute("aria-busy", String(busy));
+      deleteButton.title = busy ? "正在删除" : "删除选中的消息";
     }
   }
 
@@ -135,102 +113,26 @@
     layer.className = "chat-message-actions-layer";
     layer.hidden = true;
     layer.setAttribute("aria-hidden", "true");
+    layer.dataset.view = "delete";
     layer.innerHTML = `
       <button
-        class="chat-message-actions-backdrop"
+        class="chat-message-actions-delete"
         type="button"
-        aria-label="关闭消息操作"
-        data-chat-message-action="close"
-      ></button>
-      <section
-        class="chat-message-actions-sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="chat-message-actions-title"
-        aria-describedby="chat-message-actions-description"
+        aria-label="删除选中的消息"
+        title="删除选中的消息"
+        data-chat-message-action="delete"
       >
-        <span class="chat-message-actions-handle" aria-hidden="true"></span>
-        <header class="chat-message-actions-header">
-          <div>
-            <h2 id="chat-message-actions-title">消息操作</h2>
-            <p id="chat-message-actions-description">
-              只处理选中的这一条，其他消息和气泡都会保留。
-            </p>
-          </div>
-          <button
-            class="chat-message-actions-close"
-            type="button"
-            aria-label="关闭消息操作"
-            data-chat-message-action="close"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M18 6 6 18"></path>
-              <path d="m6 6 12 12"></path>
-            </svg>
-          </button>
-        </header>
-
-        <div class="chat-message-actions-view" data-chat-message-actions-view="actions">
-          <button
-            class="chat-message-actions-delete"
-            type="button"
-            data-chat-message-action="delete"
-          >
-            <span class="chat-message-actions-button-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24">
-                <path d="M3 6h18"></path>
-                <path d="M8 6V4h8v2"></path>
-                <path d="m19 6-1 14H6L5 6"></path>
-                <path d="M10 11v5"></path>
-                <path d="M14 11v5"></path>
-              </svg>
-            </span>
-            <span>
-              <strong>删除选中的这一条</strong>
-              <small data-chat-message-actions-owner>删除后无法恢复</small>
-            </span>
-          </button>
-          <button
-            class="chat-message-actions-cancel"
-            type="button"
-            data-chat-message-action="close"
-          >
-            取消
-          </button>
-        </div>
-
-        <div
-          class="chat-message-actions-view chat-message-actions-confirm"
-          data-chat-message-actions-view="confirm"
-          hidden
-        >
-          <div class="chat-message-actions-warning" role="alert">
-            <span aria-hidden="true">!</span>
-            <p>
-              <strong>确认删除选中的这一条？</strong>
-              删除后会立即写入本机，刷新页面也不会恢复。
-            </p>
-          </div>
-          <div class="chat-message-actions-confirm-buttons">
-            <button
-              class="chat-message-actions-cancel"
-              type="button"
-              data-chat-message-action="back"
-            >
-              取消
-            </button>
-            <button
-              class="chat-message-actions-confirm-delete"
-              type="button"
-              data-chat-message-action="confirm"
-            >
-              确认删除
-            </button>
-          </div>
-        </div>
-      </section>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 6h18"></path>
+          <path d="M8 6V4h8v2"></path>
+          <path d="m19 6-1 14H6L5 6"></path>
+          <path d="M10 11v5"></path>
+          <path d="M14 11v5"></path>
+        </svg>
+      </button>
     `;
     phoneScreen.append(layer);
+    deleteButton = layer.querySelector("[data-chat-message-action='delete']");
     return layer;
   }
 
@@ -240,6 +142,75 @@
     } catch {
       return false;
     }
+  }
+
+  function clearActiveMessage() {
+    activeTarget?.classList.remove(ACTIVE_TARGET_CLASS);
+    activeRow?.classList.remove(ACTIVE_ROW_CLASS);
+    activeTarget = null;
+    activeRow = null;
+    activeMessageId = "";
+    activePartIndex = null;
+  }
+
+  function positionDeleteButton() {
+    if (
+      !root ||
+      root.hidden ||
+      !deleteButton ||
+      !activeTarget?.isConnected ||
+      !activeRow?.isConnected
+    ) {
+      return;
+    }
+
+    const layerRect = root.getBoundingClientRect();
+    const targetRect = activeTarget.getBoundingClientRect();
+    const visibleTop = layerRect.top;
+    const visibleBottom = layerRect.bottom;
+    if (
+      targetRect.width <= 0 ||
+      targetRect.height <= 0 ||
+      targetRect.bottom <= visibleTop ||
+      targetRect.top >= visibleBottom
+    ) {
+      close({ restoreFocus: false, force: true });
+      return;
+    }
+
+    const buttonWidth =
+      deleteButton.offsetWidth || DELETE_BUTTON_SIZE_PX;
+    const buttonHeight =
+      deleteButton.offsetHeight || DELETE_BUTTON_SIZE_PX;
+    const maxLeft = Math.max(
+      DELETE_BUTTON_EDGE_PX,
+      layerRect.width - buttonWidth - DELETE_BUTTON_EDGE_PX,
+    );
+    const maxTop = Math.max(
+      DELETE_BUTTON_EDGE_PX,
+      layerRect.height - buttonHeight - DELETE_BUTTON_EDGE_PX,
+    );
+    const left = Math.min(
+      maxLeft,
+      Math.max(
+        DELETE_BUTTON_EDGE_PX,
+        targetRect.right -
+          layerRect.left +
+          DELETE_BUTTON_GAP_PX,
+      ),
+    );
+    const top = Math.min(
+      maxTop,
+      Math.max(
+        DELETE_BUTTON_EDGE_PX,
+        targetRect.top -
+          layerRect.top +
+          (targetRect.height - buttonHeight) / 2,
+      ),
+    );
+
+    deleteButton.style.left = `${Math.round(left)}px`;
+    deleteButton.style.top = `${Math.round(top)}px`;
   }
 
   function openForMessage(messageId, partIndex = null) {
@@ -259,45 +230,36 @@
     const targetInfo = findActiveTarget(normalizedId, normalizedPartIndex);
     if (!targetInfo) return false;
 
-    activeTarget?.classList.remove("is-message-action-active");
+    clearActiveMessage();
     activeTarget = targetInfo.target;
+    activeRow = targetInfo.row;
     activeMessageId = normalizedId;
     activePartIndex = normalizedPartIndex;
-    previousFocus =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    activeTarget.classList.add("is-message-action-active");
-
-    const owner = root.querySelector("[data-chat-message-actions-owner]");
-    if (owner) {
-      owner.textContent = targetInfo.row.classList.contains("message-row-user")
-        ? "这是你发送的消息，删除后无法恢复"
-        : "这是角色发送的一条气泡，删除后无法恢复";
-    }
+    activeTarget.classList.add(ACTIVE_TARGET_CLASS);
+    activeRow.classList.add(ACTIVE_ROW_CLASS);
     setBusy(false);
-    setView("actions");
     root.hidden = false;
     root.setAttribute("aria-hidden", "false");
+    window.requestAnimationFrame(positionDeleteButton);
     return true;
   }
 
   function close(options = {}) {
     if (busy && !options.force) return false;
     clearPress();
-    activeTarget?.classList.remove("is-message-action-active");
-    activeTarget = null;
-    activeMessageId = "";
-    activePartIndex = null;
-    if (!root) return true;
-    root.hidden = true;
-    root.setAttribute("aria-hidden", "true");
-    root.dataset.busy = "false";
-    busy = false;
-    if (options.restoreFocus !== false && previousFocus?.isConnected) {
-      previousFocus.focus({ preventScroll: true });
+    clearActiveMessage();
+    if (root) {
+      root.hidden = true;
+      root.setAttribute("aria-hidden", "true");
     }
-    previousFocus = null;
+    if (deleteButton) {
+      deleteButton.style.removeProperty("left");
+      deleteButton.style.removeProperty("top");
+      deleteButton.disabled = false;
+      deleteButton.setAttribute("aria-busy", "false");
+      deleteButton.title = "删除选中的消息";
+    }
+    busy = false;
     return true;
   }
 
@@ -312,7 +274,12 @@
   }
 
   function handlePointerDown(event) {
-    if (!root || !root.hidden || busy) return;
+    if (!root || busy) return;
+    if (!root.hidden) {
+      if (root.contains(event.target)) return;
+      close({ restoreFocus: false });
+      return;
+    }
     if (event.pointerType === "mouse" && event.button !== 0) return;
     const targetInfo = findMessageTarget(event.target);
     if (
@@ -393,28 +360,12 @@
       close();
       return;
     }
-    if (event.key !== "Tab") return;
-    const focusable = Array.from(
-      root.querySelectorAll("button:not([disabled]), [href], [tabindex='0']"),
-    ).filter(
-      (node) =>
-        !node.hidden &&
-        !node.disabled &&
-        node.getClientRects().length > 0,
-    );
-    if (!focusable.length) return;
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
+    if (event.key !== "Tab" || !deleteButton) return;
+    event.preventDefault();
+    deleteButton.focus({ preventScroll: true });
   }
 
-  async function confirmDelete() {
+  async function deleteActiveMessage() {
     if (busy || !activeMessageId) return;
     const messageId = activeMessageId;
     const partIndex = activePartIndex;
@@ -424,8 +375,7 @@
     } catch (error) {
       console.error("删除单条聊天消息失败。", error);
     } finally {
-      setBusy(false);
-      close({ restoreFocus: false, force: true });
+      close({ force: true });
     }
   }
 
@@ -434,26 +384,17 @@
       event.target instanceof Element
         ? event.target.closest("[data-chat-message-action]")
         : null;
-    if (!target || !root?.contains(target)) return;
+    if (!target || !root?.contains(target) || busy) return;
     event.preventDefault();
     event.stopPropagation();
-    const action = target.dataset.chatMessageAction;
-    if (busy && action !== "close") return;
-    if (action === "close") {
-      close();
-      return;
+    if (target.dataset.chatMessageAction === "delete") {
+      void deleteActiveMessage();
     }
-    if (action === "delete") {
-      setView("confirm");
-      return;
-    }
-    if (action === "back") {
-      setView("actions");
-      return;
-    }
-    if (action === "confirm") {
-      void confirmDelete();
-    }
+  }
+
+  function handleScroll() {
+    clearPress();
+    if (root && !root.hidden) positionDeleteButton();
   }
 
   function init(options = {}) {
@@ -474,10 +415,13 @@
     document.addEventListener("pointermove", handlePointerMove, true);
     document.addEventListener("pointerup", handlePointerEnd, true);
     document.addEventListener("pointercancel", handlePointerEnd, true);
-    document.addEventListener("scroll", clearPress, true);
+    document.addEventListener("scroll", handleScroll, true);
     document.addEventListener("contextmenu", handleContextMenu, true);
     document.addEventListener("click", handleClickCapture, true);
     document.addEventListener("keydown", handleKeydown, true);
+    window.addEventListener("resize", positionDeleteButton, {
+      passive: true,
+    });
     initialized = true;
     return api;
   }

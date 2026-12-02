@@ -524,10 +524,8 @@ async function contextMenuMessage(cdp, messageId, partIndex = null) {
   );
 }
 
-async function chooseMessageAction(cdp, action, expectedView = "") {
-  const selector = expectedView
-    ? `[data-chat-message-actions-view='${expectedView}'] [data-chat-message-action='${action}']`
-    : `.chat-message-actions-layer [data-chat-message-action='${action}']`;
+async function chooseMessageAction(cdp, action) {
+  const selector = `.chat-message-actions-layer [data-chat-message-action='${action}']`;
   await cdp.evaluate(`
     (() => {
       const button = document.querySelector(${JSON.stringify(selector)});
@@ -547,17 +545,7 @@ async function waitForActionsClosed(cdp) {
 }
 
 async function confirmDeleteCurrentMessage(cdp) {
-  await chooseMessageAction(cdp, "delete", "actions");
-  await waitForValue(
-    cdp,
-    `document.querySelector(".chat-message-actions-layer").dataset.view ===
-      "confirm" &&
-      !document.querySelector(
-        "[data-chat-message-actions-view='confirm']"
-      ).hidden`,
-    "delete confirmation",
-  );
-  await chooseMessageAction(cdp, "confirm", "confirm");
+  await chooseMessageAction(cdp, "delete");
   await waitForActionsClosed(cdp);
 }
 
@@ -793,27 +781,66 @@ async function run() {
     assert.equal(onlineRowCount, 5);
 
     await longPressMessage(cdp, "online-user-delete", 51);
+    await waitForValue(
+      cdp,
+      `(() => {
+        const layer = document.querySelector(".chat-message-actions-layer");
+        const button = layer?.querySelector(
+          "[data-chat-message-action='delete']"
+        );
+        const target = document.querySelector(
+          ".message-row[data-message-id='online-user-delete'] " +
+          "[data-chat-message-target].is-message-action-active"
+        );
+        if (!layer || !button || !target) return false;
+        const buttonRect = button.getBoundingClientRect();
+        const targetRect = target.getBoundingClientRect();
+        const layerRect = layer.getBoundingClientRect();
+        return (
+          !layer.hidden &&
+          buttonRect.width > 0 &&
+          buttonRect.height > 0 &&
+          buttonRect.left >= targetRect.right - 1 &&
+          buttonRect.right <= layerRect.right + 1
+        );
+      })()`,
+      "inline delete button position",
+    );
     const firstPanel = await cdp.evaluate(`
       (() => {
         const layer = document.querySelector(".chat-message-actions-layer");
-        const sheet = layer.querySelector(".chat-message-actions-sheet");
-        const rect = sheet.getBoundingClientRect();
+        const button = layer.querySelector(
+          "[data-chat-message-action='delete']"
+        );
+        const buttonRect = button.getBoundingClientRect();
+        const layerRect = layer.getBoundingClientRect();
+        const target = document.querySelector(
+          ".message-row[data-message-id='online-user-delete'] " +
+          "[data-chat-message-target].is-message-action-active"
+        );
+        const targetRect = target.getBoundingClientRect();
         return {
           open: !layer.hidden,
-          view: layer.dataset.view,
-          title: layer.querySelector("h2").textContent.trim(),
-          owner: layer
-            .querySelector("[data-chat-message-actions-owner]")
-            .textContent.trim(),
-          withinViewport:
-            rect.left >= -1 &&
-            rect.right <= window.innerWidth + 1 &&
-            rect.top >= -1 &&
-            rect.bottom <= window.innerHeight + 1,
-          rowActive:
+          sheetCount:
+            layer.querySelectorAll(".chat-message-actions-sheet").length,
+          buttonCount: layer.querySelectorAll("button").length,
+          buttonLabel: button.getAttribute("aria-label"),
+          buttonText: button.textContent.trim(),
+          buttonHasIcon: Boolean(button.querySelector("svg")),
+          buttonSize: {
+            width: buttonRect.width,
+            height: buttonRect.height
+          },
+          buttonRightOfBubble: buttonRect.left >= targetRect.right - 1,
+          withinPhoneScreen:
+            buttonRect.left >= layerRect.left - 1 &&
+            buttonRect.right <= layerRect.right + 1 &&
+            buttonRect.top >= layerRect.top - 1 &&
+            buttonRect.bottom <= layerRect.bottom + 1,
+          rowSelected:
             document.querySelector(
               ".message-row[data-message-id='online-user-delete']"
-            )?.classList.contains("is-message-action-active") || false,
+            )?.classList.contains("has-inline-message-delete") || false,
           activeBubble:
             document.querySelector(
               ".message-row[data-message-id='online-user-delete'] " +
@@ -823,18 +850,29 @@ async function run() {
       })()
     `);
     assert.equal(firstPanel.open, true);
-    assert.equal(firstPanel.view, "actions");
-    assert.ok(firstPanel.title.length > 0);
-    assert.ok(firstPanel.owner.length > 0);
-    assert.equal(firstPanel.withinViewport, true);
-    assert.equal(firstPanel.rowActive, false);
+    assert.equal(firstPanel.sheetCount, 0);
+    assert.equal(firstPanel.buttonCount, 1);
+    assert.equal(firstPanel.buttonText, "");
+    assert.equal(firstPanel.buttonHasIcon, true);
+    assert.ok(firstPanel.buttonLabel.length > 0);
+    assert.ok(firstPanel.buttonSize.width >= 30);
+    assert.ok(firstPanel.buttonSize.height >= 30);
+    assert.equal(firstPanel.buttonRightOfBubble, true);
+    assert.equal(firstPanel.withinPhoneScreen, true);
+    assert.equal(firstPanel.rowSelected, true);
     assert.equal(firstPanel.activeBubble, "ONLINE USER UNIQUE DELETE TOKEN");
     const mobileScreenshot = await captureScreenshot(
       cdp,
       "message-actions-390x844.png",
     );
 
-    await chooseMessageAction(cdp, "close", "actions");
+    await cdp.evaluate(`
+      document.dispatchEvent(new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true
+      }))
+    `);
     await waitForActionsClosed(cdp);
     assert.equal(
       await cdp.evaluate(
@@ -876,19 +914,32 @@ async function run() {
           ".message-row[data-message-id='online-assistant-part-delete']"
         );
         const parts = [...row.querySelectorAll("[data-chat-message-target]")];
+        const activePart = parts.find((part) =>
+          part.classList.contains("is-message-action-active")
+        );
+        const button = document.querySelector(
+          ".chat-message-actions-layer " +
+          "[data-chat-message-action='delete']"
+        );
+        const activePartRect = activePart?.getBoundingClientRect();
+        const buttonRect = button?.getBoundingClientRect();
         return {
-          rowActive: row.classList.contains("is-message-action-active"),
+          rowSelected: row.classList.contains("has-inline-message-delete"),
           activePartIndexes: parts
             .filter((part) =>
               part.classList.contains("is-message-action-active")
             )
             .map((part) => Number(part.dataset.messagePartIndex)),
-          texts: parts.map((part) => part.textContent.trim())
+          texts: parts.map((part) => part.textContent.trim()),
+          buttonRightOfSelectedPart:
+            Boolean(activePartRect && buttonRect) &&
+            buttonRect.left >= activePartRect.right - 1
         };
       })()
     `);
-    assert.equal(selectedPartState.rowActive, false);
+    assert.equal(selectedPartState.rowSelected, true);
     assert.deepEqual(selectedPartState.activePartIndexes, [1]);
+    assert.equal(selectedPartState.buttonRightOfSelectedPart, true);
     assert.deepEqual(selectedPartState.texts, [
       "PART ONE KEPT",
       "PART TWO DELETE",
@@ -954,21 +1005,22 @@ async function run() {
     assert.equal(partialDeleteState.persisted?.thought, "只删除中间这条气泡");
 
     await longPressMessage(cdp, "online-assistant-delete", 53);
-    await chooseMessageAction(cdp, "delete", "actions");
     await waitForValue(
       cdp,
-      `document.querySelector(".chat-message-actions-layer").dataset.view ===
-        "confirm"`,
-      "assistant delete confirmation",
+      `!document.querySelector(".chat-message-actions-layer").hidden &&
+        Boolean(document.querySelector(
+          ".chat-message-actions-layer " +
+          "[data-chat-message-action='delete']"
+        ))`,
+      "assistant inline delete button",
     );
-    await chooseMessageAction(cdp, "back", "confirm");
-    await waitForValue(
-      cdp,
-      `document.querySelector(".chat-message-actions-layer").dataset.view ===
-        "actions"`,
-      "assistant delete confirmation cancel",
-    );
-    await chooseMessageAction(cdp, "close", "actions");
+    await cdp.evaluate(`
+      document.dispatchEvent(new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true
+      }))
+    `);
     await waitForActionsClosed(cdp);
     assert.equal(
       await cdp.evaluate(
@@ -1268,48 +1320,95 @@ async function run() {
         "online-assistant-keep",
         60 + width,
       );
+      await waitForValue(
+        cdp,
+        `(() => {
+          const layer = document.querySelector(".chat-message-actions-layer");
+          const button = layer?.querySelector(
+            "[data-chat-message-action='delete']"
+          );
+          const row = document.querySelector(
+            ".message-row[data-message-id='online-assistant-keep']"
+          );
+          const target = row?.querySelector(
+            "[data-chat-message-target].is-message-action-active"
+          );
+          if (!layer || !button || !target) return false;
+          const buttonRect = button.getBoundingClientRect();
+          const targetRect = target.getBoundingClientRect();
+          return (
+            !layer.hidden &&
+            buttonRect.width > 0 &&
+            buttonRect.height > 0 &&
+            buttonRect.left >= targetRect.right - 1
+          );
+        })()`,
+        `${width}px inline delete position`,
+      );
       const layout = await cdp.evaluate(`
         (() => {
           const layer = document.querySelector(".chat-message-actions-layer");
-          const sheet = layer.querySelector(".chat-message-actions-sheet");
-          const rect = sheet.getBoundingClientRect();
+          const button = layer.querySelector(
+            "[data-chat-message-action='delete']"
+          );
+          const layerRect = layer.getBoundingClientRect();
+          const buttonRect = button.getBoundingClientRect();
+          const row = document.querySelector(
+            ".message-row[data-message-id='online-assistant-keep']"
+          );
+          const targets = [...row.querySelectorAll(
+            "[data-chat-message-target]"
+          )];
+          const activeTarget = targets.find((target) =>
+            target.classList.contains("is-message-action-active")
+          );
+          const targetRect = activeTarget.getBoundingClientRect();
           return {
             viewportWidth: window.innerWidth,
             documentWidth: document.documentElement.scrollWidth,
-            left: rect.left,
-            right: rect.right,
-            top: rect.top,
-            bottom: rect.bottom,
-            withinViewport:
-              rect.left >= -1 &&
-              rect.right <= window.innerWidth + 1 &&
-              rect.top >= -1 &&
-              rect.bottom <= window.innerHeight + 1,
-            buttonsUsable: [
-              ...layer.querySelectorAll(
-                "[data-chat-message-actions-view='actions'] button"
-              )
-            ].every((button) => {
-              const buttonRect = button.getBoundingClientRect();
-              return (
-                !button.disabled &&
-                buttonRect.width > 0 &&
-                buttonRect.height > 0
-              );
-            })
+            buttonCount: layer.querySelectorAll("button").length,
+            sheetCount:
+              layer.querySelectorAll(".chat-message-actions-sheet").length,
+            activeTargetCount: targets.filter((target) =>
+              target.classList.contains("is-message-action-active")
+            ).length,
+            buttonUsable:
+              !button.disabled &&
+              buttonRect.width > 0 &&
+              buttonRect.height > 0,
+            buttonRightOfTarget:
+              buttonRect.left >= targetRect.right - 1,
+            withinPhoneScreen:
+              buttonRect.left >= layerRect.left - 1 &&
+              buttonRect.right <= layerRect.right + 1 &&
+              buttonRect.top >= layerRect.top - 1 &&
+              buttonRect.bottom <= layerRect.bottom + 1
           };
         })()
       `);
       assert.equal(layout.viewportWidth, width);
       assert.ok(layout.documentWidth <= width + 1);
-      assert.equal(layout.withinViewport, true);
-      assert.equal(layout.buttonsUsable, true);
-      if (width === 320) {
-        screenshots.push(
-          await captureScreenshot(cdp, "message-actions-320x568.png"),
-        );
-      }
-      await chooseMessageAction(cdp, "close", "actions");
+      assert.equal(layout.buttonCount, 1);
+      assert.equal(layout.sheetCount, 0);
+      assert.equal(layout.activeTargetCount, 1);
+      assert.equal(layout.buttonUsable, true);
+      assert.equal(layout.buttonRightOfTarget, true);
+      assert.equal(layout.withinPhoneScreen, true);
+      screenshots.push(
+        await captureScreenshot(
+          cdp,
+          width === 320
+            ? "inline-delete-320x568.png"
+            : "inline-delete-1280x900.png",
+        ),
+      );
+      await cdp.evaluate(`
+        document.dispatchEvent(new KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+          cancelable: true
+        }))
+      `);
       await waitForActionsClosed(cdp);
     }
 

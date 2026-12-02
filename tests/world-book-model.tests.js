@@ -31,12 +31,20 @@ function runTests() {
   const tooLong = model.validateWorldBook({
     name: "名".repeat(model.MAX_NAME_LENGTH + 1),
     category: "类".repeat(model.MAX_CATEGORY_LENGTH + 1),
-    content: "文".repeat(model.MAX_CONTENT_LENGTH + 1),
+    content: "内容",
   });
   assert.equal(tooLong.ok, false);
   assert.match(tooLong.errors.name, /80/);
   assert.match(tooLong.errors.category, /40/);
-  assert.match(tooLong.errors.content, /12000/);
+
+  const longContent = "文".repeat(13000);
+  const longContentValidation = model.validateWorldBook({
+    name: "长篇世界书",
+    category: "主线",
+    content: longContent,
+  });
+  assert.equal(longContentValidation.ok, true);
+  assert.equal(longContentValidation.value.content, longContent);
 
   assert.deepEqual(
     model.listCategories([

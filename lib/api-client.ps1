@@ -1393,8 +1393,7 @@ function New-ProviderOfflineHeartMessages {
   }
 
   $safePersona = ConvertFrom-ProviderOfflineHeartText `
-    -Value $Persona `
-    -MaxLength 30000
+    -Value $Persona
   if ([string]::IsNullOrWhiteSpace($safePersona)) {
     return [ordered]@{
       ok = $false
@@ -1440,8 +1439,7 @@ function New-ProviderOfflineHeartMessages {
       -Value (Get-ProviderMemoryPropertyValue -Object $UserProfile -Name "name") `
       -MaxLength 24
     $userProfilePersona = ConvertFrom-ProviderOfflineHeartText `
-      -Value (Get-ProviderMemoryPropertyValue -Object $UserProfile -Name "persona") `
-      -MaxLength 4000
+      -Value (Get-ProviderMemoryPropertyValue -Object $UserProfile -Name "persona")
     if (
       -not [string]::IsNullOrWhiteSpace($userProfileName) -and
       -not [string]::IsNullOrWhiteSpace($userProfilePersona)
@@ -1459,8 +1457,7 @@ function New-ProviderOfflineHeartMessages {
       -Value (Get-ProviderMemoryPropertyValue -Object $WorldBook -Name "name") `
       -MaxLength 80
     $worldBookContent = ConvertFrom-ProviderOfflineHeartText `
-      -Value (Get-ProviderMemoryPropertyValue -Object $WorldBook -Name "content") `
-      -MaxLength 12000
+      -Value (Get-ProviderMemoryPropertyValue -Object $WorldBook -Name "content")
     if (
       -not [string]::IsNullOrWhiteSpace($worldBookName) -and
       -not [string]::IsNullOrWhiteSpace($worldBookContent)
@@ -1575,17 +1572,6 @@ function New-ProviderOfflineHeartMessages {
     "最近聊天：`n$($transcript.ToString())"
     "刚完成的线下剧情：`n$safeNarrative"
   ) -join "`n`n"
-
-  if ($data.Length -gt 100000) {
-    return [ordered]@{
-      ok = $false
-      error = New-ProviderOfflineHeartInputError `
-        -Title "心声材料过长" `
-        -Message "本次心声材料超过 100000 个字符，无法安全生成。" `
-        -NextStep "减少最近聊天记录后再重试生成线下心声。" `
-        -Code "offline_heart_input_too_large"
-    }
-  }
 
   $heartSystemPrompt = @(
     "你是濴星语的角色心声生成器。"

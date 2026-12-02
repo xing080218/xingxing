@@ -14,7 +14,6 @@
   const UNCATEGORIZED_CATEGORY = "未分类";
   const MAX_NAME_LENGTH = 80;
   const MAX_CATEGORY_LENGTH = 40;
-  const MAX_CONTENT_LENGTH = 12000;
 
   function normalizeStableId(value) {
     if (typeof value !== "string") return "";
@@ -39,7 +38,7 @@
       category: normalizeCategory(source.category),
       content:
         typeof source.content === "string"
-          ? source.content.trim().slice(0, MAX_CONTENT_LENGTH)
+          ? source.content.trim()
           : "",
       createdAt: Number.isFinite(Number(source.createdAt))
         ? Number(source.createdAt)
@@ -71,8 +70,6 @@
 
     if (!rawContent) {
       errors.content = "请填写世界书内容。";
-    } else if (rawContent.length > MAX_CONTENT_LENGTH) {
-      errors.content = `世界书内容不能超过 ${MAX_CONTENT_LENGTH} 个字符。`;
     }
 
     return {
@@ -157,7 +154,6 @@
     UNCATEGORIZED_CATEGORY,
     MAX_NAME_LENGTH,
     MAX_CATEGORY_LENGTH,
-    MAX_CONTENT_LENGTH,
     normalizeStableId,
     normalizeCategory,
     normalizeWorldBook,

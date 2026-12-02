@@ -117,7 +117,7 @@
   function updateContentCount() {
     const count = Array.from(elements["world-book-content"].value).length;
     elements["world-book-content-count"].textContent =
-      `${count} / ${window.PocketLabWorldBookModel.MAX_CONTENT_LENGTH}`;
+      `已输入 ${count} 字`;
   }
 
   function renderCategoryOptions() {

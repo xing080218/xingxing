@@ -165,7 +165,7 @@
       return null;
     }
     const name = String(value.name || "").trim().slice(0, 24);
-    const persona = String(value.persona || "").trim().slice(0, 4000);
+    const persona = cleanText(value.persona);
     return name && persona ? { name, persona } : null;
   }
 
@@ -174,7 +174,7 @@
       return null;
     }
     const name = String(value.name || "").trim().slice(0, 80);
-    const content = String(value.content || "").trim().slice(0, 12000);
+    const content = cleanText(value.content);
     return name && content ? { name, content } : null;
   }
 
@@ -196,7 +196,7 @@
       roleId: normalizeRoleId(options.roleId),
       messageId: normalizeMessageId(options.messageId),
       characterName: String(options.characterName || "").trim().slice(0, 24),
-      persona: String(options.persona || "").trim().slice(0, 30000),
+      persona: cleanText(options.persona),
       messages: normalizeMessages(options.messages),
       narrative: normalizeNarrative(options.narrative),
     };

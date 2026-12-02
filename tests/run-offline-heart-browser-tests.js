@@ -692,6 +692,94 @@ async function run() {
       "线下剧情显示",
       30000,
     );
+
+    const offlineBubbleLayouts = {};
+    for (const [width, height] of [
+      [390, 844],
+      [320, 568],
+    ]) {
+      await setBrowserViewport(cdp, width, height, true);
+      offlineBubbleLayouts[width] = await cdp.evaluate(`
+        (() => {
+          const page = document.getElementById("chat-offline-page");
+          const userRow = page.querySelector(".message-row-user");
+          const assistantRow = page.querySelector(".message-row-assistant");
+          const userBubble = userRow?.querySelector(".user-bubble");
+          const assistantBubble = assistantRow?.querySelector(
+            ".assistant-bubbles .assistant-bubble:last-child"
+          );
+          const composer = document.getElementById("chat-form");
+          const input = document.getElementById("chat-input");
+          const sendButton = document.getElementById("send-chat");
+          const styleSnapshot = (node) => {
+            const style = getComputedStyle(node);
+            return {
+              paddingTop: style.paddingTop,
+              paddingRight: style.paddingRight,
+              paddingBottom: style.paddingBottom,
+              paddingLeft: style.paddingLeft,
+              borderTopLeftRadius: style.borderTopLeftRadius,
+              borderTopRightRadius: style.borderTopRightRadius,
+              borderBottomLeftRadius: style.borderBottomLeftRadius,
+              borderBottomRightRadius: style.borderBottomRightRadius,
+              fontFamily: style.fontFamily,
+              fontSize: style.fontSize,
+              lineHeight: style.lineHeight,
+              color: style.color,
+              backgroundColor: style.backgroundColor,
+              borderColor: style.borderColor
+            };
+          };
+          const pageRect = page.getBoundingClientRect();
+          const bubblesWithinPage = [userBubble, assistantBubble].every(
+            (bubble) => {
+              const rect = bubble.getBoundingClientRect();
+              return rect.left >= pageRect.left - 1 &&
+                rect.right <= pageRect.right + 1;
+            }
+          );
+          window.__offlineComposerNode = composer;
+          return {
+            width: window.innerWidth,
+            documentWidth: document.documentElement.scrollWidth,
+            userRowClasses: userRow.className,
+            assistantRowClasses: assistantRow.className,
+            userBubbleClasses: userBubble.className,
+            assistantBubbleClasses: assistantBubble.className,
+            bubblesWithinPage,
+            userBubbleStyle: styleSnapshot(userBubble),
+            assistantBubbleStyle: styleSnapshot(assistantBubble),
+            composerStyle: styleSnapshot(composer),
+            inputStyle: styleSnapshot(input),
+            sendButtonStyle: styleSnapshot(sendButton)
+          };
+        })()
+      `);
+      assert.equal(offlineBubbleLayouts[width].width, width);
+      assert.ok(
+        offlineBubbleLayouts[width].documentWidth <= width + 1,
+        `线下聊天在 ${width}px 宽度出现横向溢出`,
+      );
+      assert.match(
+        offlineBubbleLayouts[width].userRowClasses,
+        /\bmessage-row-user\b/,
+      );
+      assert.match(
+        offlineBubbleLayouts[width].assistantRowClasses,
+        /\bmessage-row-assistant\b/,
+      );
+      assert.match(
+        offlineBubbleLayouts[width].userBubbleClasses,
+        /\buser-bubble\b/,
+      );
+      assert.match(
+        offlineBubbleLayouts[width].assistantBubbleClasses,
+        /\bassistant-bubble\b/,
+      );
+      assert.equal(offlineBubbleLayouts[width].bubblesWithinPage, true);
+    }
+    await setBrowserViewport(cdp, 390, 844, true);
+
     await waitForValue(
       cdp,
       `Boolean(
@@ -828,6 +916,9 @@ async function run() {
     assert.equal(restoredHeart.narrativeVisible, true);
     assert.equal(restoredHeart.panelHidden, false);
     assert.match(restoredHeart.thought, /担心你会离开/);
+    await cdp.evaluate(
+      `window.__offlineComposerNode = document.getElementById("chat-form")`,
+    );
 
     await cdp.evaluate(`
       (() => {
@@ -979,6 +1070,69 @@ async function run() {
     assert.equal(onlineResult.hasEmotionTag, false);
     assert.equal(onlineResult.hasSpeechTag, false);
     assert.equal(onlineResult.hasThoughtTag, false);
+
+    const onlineBubbleLayout = await cdp.evaluate(`
+      (() => {
+        const page = document.getElementById("chat-online-page");
+        const userRow = page.querySelector(".message-row-user");
+        const assistantRow = page.querySelector(".message-row-assistant");
+        const userBubble = userRow?.querySelector(".user-bubble");
+        const assistantBubble = assistantRow?.querySelector(
+          ".assistant-bubbles .assistant-bubble:last-child"
+        );
+        const composer = document.getElementById("chat-form");
+        const input = document.getElementById("chat-input");
+        const sendButton = document.getElementById("send-chat");
+        const styleSnapshot = (node) => {
+          const style = getComputedStyle(node);
+          return {
+            paddingTop: style.paddingTop,
+            paddingRight: style.paddingRight,
+            paddingBottom: style.paddingBottom,
+            paddingLeft: style.paddingLeft,
+            borderTopLeftRadius: style.borderTopLeftRadius,
+            borderTopRightRadius: style.borderTopRightRadius,
+            borderBottomLeftRadius: style.borderBottomLeftRadius,
+            borderBottomRightRadius: style.borderBottomRightRadius,
+            fontFamily: style.fontFamily,
+            fontSize: style.fontSize,
+            lineHeight: style.lineHeight,
+            color: style.color,
+            backgroundColor: style.backgroundColor,
+            borderColor: style.borderColor
+          };
+        };
+        return {
+          sameComposerNode: composer === window.__offlineComposerNode,
+          userBubbleStyle: styleSnapshot(userBubble),
+          assistantBubbleStyle: styleSnapshot(assistantBubble),
+          composerStyle: styleSnapshot(composer),
+          inputStyle: styleSnapshot(input),
+          sendButtonStyle: styleSnapshot(sendButton)
+        };
+      })()
+    `);
+    assert.equal(onlineBubbleLayout.sameComposerNode, true);
+    assert.deepEqual(
+      offlineBubbleLayouts[390].userBubbleStyle,
+      onlineBubbleLayout.userBubbleStyle,
+    );
+    assert.deepEqual(
+      offlineBubbleLayouts[390].assistantBubbleStyle,
+      onlineBubbleLayout.assistantBubbleStyle,
+    );
+    assert.deepEqual(
+      offlineBubbleLayouts[390].composerStyle,
+      onlineBubbleLayout.composerStyle,
+    );
+    assert.deepEqual(
+      offlineBubbleLayouts[390].inputStyle,
+      onlineBubbleLayout.inputStyle,
+    );
+    assert.deepEqual(
+      offlineBubbleLayouts[390].sendButtonStyle,
+      onlineBubbleLayout.sendButtonStyle,
+    );
 
     await cdp.evaluate(`document.getElementById("chat-back").click()`);
     await waitForValue(

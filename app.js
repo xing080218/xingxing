@@ -2712,9 +2712,8 @@ function buildOfflineMessageHtml(message, { isUser, time, failureHtml, menuHtml 
   if (isUser) {
     return `
       <div class="message-row message-row-user offline-message-row offline-message-row-user" data-message-id="${escapeHtml(message.id)}" data-turn-id="${escapeHtml(getTurnId(message))}">
-        <div class="offline-message-body">
-          <span class="offline-message-label">你</span>
-          <div class="offline-message-copy" data-chat-message-target>${narrative}</div>
+        <div class="message-body offline-message-body">
+          <div class="message-bubble user-bubble offline-message-copy" data-chat-message-target>${narrative}</div>
           ${metaHtml}
         </div>
       </div>
@@ -2727,8 +2726,10 @@ function buildOfflineMessageHtml(message, { isUser, time, failureHtml, menuHtml 
       <div class="message-avatar-wrap">
         <div class="message-avatar" data-assistant-avatar></div>
       </div>
-      <div class="offline-message-body">
-        <div class="offline-message-copy" data-chat-message-target>${narrative}</div>
+      <div class="message-body offline-message-body">
+        <div class="assistant-bubbles">
+          <div class="message-bubble assistant-bubble offline-message-copy${isRevealing ? " is-entering" : ""}" data-chat-message-target>${narrative}</div>
+        </div>
         ${metaHtml}
       </div>
     </div>
@@ -4116,7 +4117,7 @@ function toggleCharacterThought(messageId) {
 
 function buildChatStreamPreviewHtml(text, mode) {
   if (isOfflineChatMode(mode)) {
-    return `<div class="offline-stream-preview" data-chat-stream-preview>${renderOfflineNarrative(text)}</div>`;
+    return `<div class="message-bubble assistant-bubble chat-stream-preview offline-message-copy offline-stream-preview" data-chat-stream-preview>${renderOfflineNarrative(text)}</div>`;
   }
   return `<div class="message-bubble chat-stream-preview" data-chat-stream-preview>${escapeHtml(text)}</div>`;
 }

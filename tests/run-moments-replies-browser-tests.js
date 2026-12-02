@@ -794,15 +794,25 @@ async function run() {
       "Character replies must keep their user reply reference.",
     );
 
-    await cdp.evaluate(
-      `document.getElementById("refresh-character-moments").click()`,
-    );
+    const refreshingUi = await cdp.evaluate(`
+      (() => {
+        const button = document.getElementById("refresh-character-moments");
+        button.click();
+        return {
+          busy: button.getAttribute("aria-busy"),
+          hasNotice: Boolean(
+            document.querySelector(".moments-generation-notice")
+          )
+        };
+      })()
+    `);
+    assert.equal(refreshingUi.busy, "true");
+    assert.equal(refreshingUi.hasNotice, false);
     await waitForValue(
       cdp,
-      `document.querySelector(
-        '.moments-generation-notice[data-state="success"]'
-      )?.textContent.includes("所有角色已更新朋友圈")`,
-      "character Moments generation success",
+      `document.getElementById("refresh-character-moments")
+        .getAttribute("aria-busy") === "false"`,
+      "character Moments generation completion",
     );
     await waitForValue(
       cdp,
@@ -811,6 +821,10 @@ async function run() {
       ))`,
       "generated character Moment card",
     );
+    const generationNoticeCount = await cdp.evaluate(
+      `document.querySelectorAll(".moments-generation-notice").length`,
+    );
+    assert.equal(generationNoticeCount, 0);
     const generatedMoment = await cdp.evaluate(`
       (() => {
         const card = document.querySelector(

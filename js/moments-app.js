@@ -413,11 +413,7 @@
     if (!service || state.isRefreshing) return;
 
     state.isRefreshing = true;
-    state.generationNotice = {
-      kind: "loading",
-      title: "正在生成角色朋友圈",
-      message: "正在为每个角色生成一条朋友圈，请稍候。",
-    };
+    state.generationNotice = null;
     setRefreshing(true);
     renderPosts();
 
@@ -456,12 +452,7 @@
     }
 
     if (!result.failedCount) {
-      return {
-        kind: "success",
-        title: "所有角色已更新朋友圈",
-        message: `共为 ${result.generatedCount} 个角色各生成并保存了一条朋友圈。`,
-        nextStep: "",
-      };
+      return null;
     }
 
     const failedOutcome = result.failures[0] || {};
@@ -496,9 +487,7 @@
     button.disabled = Boolean(isRefreshing);
     button.classList.toggle("is-refreshing", Boolean(isRefreshing));
     button.setAttribute("aria-busy", String(Boolean(isRefreshing)));
-    const label = isRefreshing
-      ? "正在生成角色朋友圈"
-      : "让所有角色发布新朋友圈";
+    const label = "让所有角色发布新朋友圈";
     button.setAttribute("aria-label", label);
     button.title = label;
   }

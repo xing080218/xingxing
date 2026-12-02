@@ -41,6 +41,7 @@
 
       <section>
         <h2 id="memory-threshold-title">Thresholds</h2>
+        <p id="memory-threshold-description"></p>
         <input id="memory-short-threshold" type="number" min="1" max="1000" value="20">
         <input id="memory-long-threshold" type="number" min="1" max="1000" value="20">
         <button id="save-memory-thresholds" type="button">Save</button>
@@ -265,12 +266,14 @@
         try {
           const nativeFetch = window.__nativeFetch;
           await window.PocketLabStorage.open();
-          window.localStorage.removeItem(
+          [
+            "pocket-lab-memory-online-short-threshold",
+            "pocket-lab-memory-online-long-threshold",
+            "pocket-lab-memory-offline-short-threshold",
+            "pocket-lab-memory-offline-long-threshold",
             "pocket-lab-memory-short-threshold",
-          );
-          window.localStorage.removeItem(
             "pocket-lab-memory-long-threshold",
-          );
+          ].forEach((key) => window.localStorage.removeItem(key));
           window.confirm = () => true;
           const app = window.PocketLabMemoryApp;
 
@@ -294,6 +297,7 @@
             "memory-mode-online",
             "memory-mode-offline",
             "memory-counter",
+            "memory-threshold-description",
             "memory-short-threshold",
             "memory-long-threshold",
             "save-memory-thresholds",
@@ -410,23 +414,39 @@
           );
           assertEqual(
             window.localStorage.getItem(
-              "pocket-lab-memory-short-threshold",
+              "pocket-lab-memory-online-short-threshold",
             ),
             "4",
-            "short threshold should persist in local storage",
+            "online short threshold should persist in local storage",
           );
           assertEqual(
             window.localStorage.getItem(
-              "pocket-lab-memory-long-threshold",
+              "pocket-lab-memory-online-long-threshold",
             ),
             "3",
-            "long threshold should persist in local storage",
+            "online long threshold should persist in local storage",
+          );
+          assertEqual(
+            window.localStorage.getItem(
+              "pocket-lab-memory-offline-short-threshold",
+            ),
+            null,
+            "saving online thresholds should not create offline thresholds",
           );
           assert(
             document
               .getElementById("memory-short-rule")
               .textContent.includes("4"),
             "short memory rule copy should use the saved threshold",
+          );
+          assert(
+            document
+              .getElementById("memory-threshold-description")
+              .textContent.includes("线上聊天") &&
+              document
+                .getElementById("memory-threshold-description")
+                .textContent.includes("独立设置"),
+            "online threshold copy should identify the independent mode",
           );
 
           document.getElementById("memory-short-threshold").value = "0";
@@ -515,6 +535,59 @@
             "true",
             "offline mode should become selected",
           );
+          assertEqual(
+            app.getState().thresholds.short,
+            20,
+            "offline thresholds should keep their own default",
+          );
+          assertEqual(
+            app.getState().thresholds.long,
+            20,
+            "offline long threshold should not inherit the online save",
+          );
+          assertEqual(
+            document.getElementById("memory-short-threshold").value,
+            "20",
+            "offline form should display the offline short threshold",
+          );
+          assert(
+            document
+              .getElementById("memory-threshold-description")
+              .textContent.includes("线下聊天"),
+            "offline threshold copy should identify the independent mode",
+          );
+
+          document.getElementById("memory-short-threshold").value = "7";
+          document.getElementById("memory-long-threshold").value = "2";
+          document.getElementById("save-memory-thresholds").click();
+          await waitFor(
+            () =>
+              app.getState().thresholds.short === 7 &&
+              app.getState().thresholds.long === 2 &&
+              !app.getState().thresholdSaving,
+            "offline threshold save",
+          );
+          assertEqual(
+            window.localStorage.getItem(
+              "pocket-lab-memory-offline-short-threshold",
+            ),
+            "7",
+            "offline short threshold should persist separately",
+          );
+          assertEqual(
+            window.localStorage.getItem(
+              "pocket-lab-memory-offline-long-threshold",
+            ),
+            "2",
+            "offline long threshold should persist separately",
+          );
+          assertEqual(
+            window.localStorage.getItem(
+              "pocket-lab-memory-online-short-threshold",
+            ),
+            "4",
+            "saving offline thresholds should not change online thresholds",
+          );
 
           addMemory({
             title: "Role A offline memory",
@@ -592,15 +665,28 @@
             },
             "offline pending memory retry",
           );
-          assertEqual(
-            window.__memoryMock.calls.length,
-            callsBeforeOfflineRetry + 1,
-            "offline retry should make exactly one request",
+          await window.PocketLabChatMemory.waitForIdle("role-a");
+          const offlineRetryCalls =
+            window.__memoryMock.calls.slice(callsBeforeOfflineRetry);
+          const offlineShortRetryCalls = offlineRetryCalls.filter(
+            (call) =>
+              call.body.chatMode === "offline" &&
+              call.body.type === "short",
           );
-          const offlineRetryCall =
-            window.__memoryMock.calls[
-              window.__memoryMock.calls.length - 1
-            ];
+          assertEqual(
+            offlineShortRetryCalls.length,
+            1,
+            "offline retry should make exactly one short-memory request",
+          );
+          assert(
+            offlineRetryCalls.some(
+              (call) =>
+                call.body.chatMode === "offline" &&
+                call.body.type === "long",
+            ),
+            "offline retry should still trigger the offline long threshold",
+          );
+          const offlineRetryCall = offlineShortRetryCalls[0];
           assertEqual(
             offlineRetryCall.body.chatMode,
             "offline",
@@ -656,6 +742,21 @@
             app.getState().records[0].summary,
             "Role A edited summary",
             "online memory should remain unchanged after offline edits",
+          );
+          assertEqual(
+            app.getState().thresholds.short,
+            4,
+            "switching back online should restore online short threshold",
+          );
+          assertEqual(
+            app.getState().thresholds.long,
+            3,
+            "switching back online should restore online long threshold",
+          );
+          assertEqual(
+            document.getElementById("memory-short-threshold").value,
+            "4",
+            "online form should retain its independent short threshold",
           );
 
           await app.open({ roleId: "role-b" });
@@ -1015,7 +1116,7 @@
             "retry=ok",
             "errors=http,malformed,empty",
             "persistence=ok",
-            "thresholds=persisted",
+            "thresholds=online,offline",
           ].join(" ");
           result.textContent = passedText;
           document.title = passedText;

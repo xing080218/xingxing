@@ -124,6 +124,7 @@ const state = {
   },
   messages: [],
   isReplying: false,
+  isDeletingMessage: false,
   isSwitchingCharacter: false,
   isDeletingCharacter: false,
   replyReveal: {
@@ -221,6 +222,17 @@ async function initializeApp() {
     hydrateIcons();
     cacheElements();
     bindEvents();
+    window.PocketLabChatMessageActions.init({
+      canOpen() {
+        if (state.activeView !== "chat") return false;
+        if (isChatInteractionLocked()) {
+          showToast("正在回复或保存，结束后才能删除消息。");
+          return false;
+        }
+        return true;
+      },
+      onDelete: deleteSingleChatMessage,
+    });
     await restoreSettings();
     restoreLockPasswordSettings();
     await restoreChat();
@@ -737,6 +749,10 @@ function showView(viewName, options = {}) {
     viewName = "characters";
   }
   if (viewName !== "chat") {
+    window.PocketLabChatMessageActions?.close?.({
+      restoreFocus: false,
+      force: true,
+    });
     closeCharacterActionsMenu();
     closeCharacterBlockPage(false);
     window.PocketLabChatHistorySearchApp?.close?.({
@@ -2369,7 +2385,11 @@ function getInitial(name) {
 }
 
 function getPendingMessages(batchId = "") {
-  const pendingTurn = chatTurnModel.getPendingTurn(state.messages, batchId);
+  const pendingTurn = chatTurnModel.getPendingTurn(
+    state.messages,
+    batchId,
+    { chatMode: state.chatMode },
+  );
   if (!pendingTurn) return [];
   return pendingTurn.userMessages.filter(
     (message) => message.pendingReply && !message.retracted,
@@ -2383,6 +2403,7 @@ function isCurrentCharacterBlocked() {
 function isChatInteractionLocked() {
   return (
     state.isReplying ||
+    state.isDeletingMessage ||
     state.isSwitchingCharacter ||
     state.isSavingCharacter ||
     state.isDeletingCharacter
@@ -2543,7 +2564,7 @@ function updateChatConnectionUI() {
   updateSendButton();
 }
 
-function renderChat() {
+function renderChat(options = {}) {
   updateCharacterUI();
   applyCharacterChatBackground();
 
@@ -2603,7 +2624,7 @@ function renderChat() {
   updateSendButton();
   hydrateIcons();
 
-  if (state.activeView === "chat") {
+  if (state.activeView === "chat" && options.scrollToBottom !== false) {
     window.requestAnimationFrame(() => scrollChatToBottom(activeMode));
   }
 }
@@ -4234,6 +4255,72 @@ function deleteTurn(turnId) {
   persistMessages();
   renderChat();
   showToast("本轮对话已彻底删除。");
+}
+
+async function deleteSingleChatMessage(messageId) {
+  if (isChatInteractionLocked()) {
+    showToast("正在回复或保存，结束后才能删除消息。");
+    return false;
+  }
+
+  const roleId = state.activeCharacterId;
+  const targetMessage = state.messages.find(
+    (message) => message.id === messageId,
+  );
+  if (!roleId || !state.character?.id || !targetMessage) {
+    showToast("没有找到这条消息，可能已经删除；请刷新页面后重试。");
+    return false;
+  }
+
+  const previousMessages = state.messages.slice();
+  const nextMessages = previousMessages.filter(
+    (message) => message.id !== messageId,
+  );
+  const scroll = getChatModePageElements(state.chatMode).scroll;
+  const previousScrollTop = scroll?.scrollTop || 0;
+  const ownerLabel =
+    targetMessage.role === "user" ? "你发送的消息" : "角色发送的消息";
+
+  const restorePreviousMessages = () => {
+    state.messages = previousMessages;
+    ensureMessageTurns();
+    renderChat({ scrollToBottom: false });
+    if (scroll) scroll.scrollTop = previousScrollTop;
+  };
+
+  state.isDeletingMessage = true;
+  updateBatchControls();
+  updateSendButton();
+
+  try {
+    state.messages = nextMessages;
+    ensureMessageTurns();
+    renderChat({ scrollToBottom: false });
+    if (scroll) scroll.scrollTop = previousScrollTop;
+
+    const saved = await persistMessageSnapshot(roleId, nextMessages);
+    if (!saved) {
+      restorePreviousMessages();
+      showToast(
+        "消息未删除，已经恢复。请到设置页查看“本机数据”提示，释放空间或检查浏览器存储权限后重试。",
+      );
+      return false;
+    }
+
+    showToast(`已删除${ownerLabel}。`);
+    return true;
+  } catch (error) {
+    restorePreviousMessages();
+    console.error("删除单条聊天消息失败。", error);
+    showToast(
+      "消息未删除，已经恢复。请刷新页面确认聊天记录，仍失败时检查浏览器存储权限。",
+    );
+    return false;
+  } finally {
+    state.isDeletingMessage = false;
+    updateBatchControls();
+    updateSendButton();
+  }
 }
 
 async function regenerateTurn(turnId) {

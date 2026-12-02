@@ -132,6 +132,11 @@
     );
     assertEqual(normalizedLegacy.status, "sent", "legacy status should default");
     assertEqual(
+      normalizedLegacy.chatMode,
+      "online",
+      "legacy memories should default to online mode",
+    );
+    assertEqual(
       normalizedLegacy.characterId,
       undefined,
       "legacy role field should be removed",
@@ -148,6 +153,11 @@
       valid.memoryCounters[0].validMessageCount,
       2,
       "counter size should normalize",
+    );
+    assertEqual(
+      valid.memoryCounters[0].chatMode,
+      "online",
+      "legacy memory counters should default to online mode",
     );
 
     const missingMemories = storage.prepareImportRecords(
@@ -221,7 +231,7 @@
             ],
           }),
         ),
-      "不是该角色在备份中的聊天记录",
+      "不是该角色在对应聊天模式下的记录",
       "counter messages must exist for the same role",
     );
 

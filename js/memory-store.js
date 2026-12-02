@@ -65,6 +65,24 @@
       return roleId;
     }
 
+    function normalizeChatMode(value, fallback = "online") {
+      const model = requireModel();
+      const normalizedFallback =
+        model.normalizeMemoryChatMode(fallback) || "online";
+      if (
+        value === undefined ||
+        value === null ||
+        String(value).trim() === ""
+      ) {
+        return normalizedFallback;
+      }
+      const chatMode = model.normalizeMemoryChatMode(value);
+      if (!chatMode) {
+        throw new Error("记忆必须属于线上聊天或线下聊天。");
+      }
+      return chatMode;
+    }
+
     function normalizeType(value, fallback = "short") {
       const model = requireModel();
       const type = String(value || fallback).trim();
@@ -96,6 +114,7 @@
     function buildRecord(source = {}) {
       const model = requireModel();
       const roleId = normalizeRoleId(source.roleId);
+      const chatMode = normalizeChatMode(source.chatMode);
       const status = source.status === "pending" ? "pending" : "sent";
       const summary = normalizeText(source.summary, DEFAULT_LIMITS.summary);
       const titleValue = normalizeText(
@@ -111,6 +130,7 @@
             model.normalizeStableId(generateId()) ||
             createMemoryId(),
           roleId,
+          chatMode,
           type: normalizeType(source.type),
           title:
             titleValue ||
@@ -131,11 +151,19 @@
       );
     }
 
-    async function listByRole(roleId) {
+    async function listByRole(roleId, chatMode = "online") {
       const normalizedRoleId = normalizeRoleId(roleId);
-      const records = await requireStorage().getMemories(normalizedRoleId);
+      const normalizedChatMode = normalizeChatMode(chatMode);
+      const records = await requireStorage().getMemories(
+        normalizedRoleId,
+        normalizedChatMode,
+      );
       return records
-        .filter((record) => record.roleId === normalizedRoleId)
+        .filter(
+          (record) =>
+            record.roleId === normalizedRoleId &&
+            record.chatMode === normalizedChatMode,
+        )
         .sort((left, right) => {
           const timeDifference =
             Number(right.createTime) - Number(left.createTime);
@@ -143,13 +171,17 @@
         });
     }
 
-    async function getForRole(roleId, memoryId) {
+    async function getForRole(roleId, memoryId, chatMode = "online") {
       const normalizedRoleId = normalizeRoleId(roleId);
+      const normalizedChatMode = normalizeChatMode(chatMode);
       const model = requireModel();
       const id = model.normalizeStableId(memoryId);
       if (!id) return null;
       const record = await requireStorage().getMemory(id);
-      return record && record.roleId === normalizedRoleId ? record : null;
+      if (!record || record.roleId !== normalizedRoleId) return null;
+      return model.getMemoryChatMode(record) === normalizedChatMode
+        ? record
+        : null;
     }
 
     async function createMemory(source = {}) {
@@ -170,10 +202,26 @@
       });
     }
 
-    async function updateMemory(roleId, memoryId, changes = {}) {
-      const existing = await getForRole(roleId, memoryId);
+    async function updateMemory(
+      roleId,
+      memoryId,
+      changes = {},
+      chatMode = "online",
+    ) {
+      const normalizedChatMode = normalizeChatMode(chatMode);
+      const existing = await getForRole(
+        roleId,
+        memoryId,
+        normalizedChatMode,
+      );
       if (!existing) {
-        throw new Error("找不到该角色对应的记忆，可能已被删除。");
+        throw new Error("找不到该角色在对应聊天模式下的记忆，可能已被删除。");
+      }
+      if (
+        changes.chatMode !== undefined &&
+        normalizeChatMode(changes.chatMode) !== existing.chatMode
+      ) {
+        throw new Error("记忆不能在线上聊天和线下聊天之间移动。");
       }
       const nextSummary =
         changes.summary === undefined
@@ -192,6 +240,7 @@
           ...changes,
           id: existing.id,
           roleId: existing.roleId,
+          chatMode: existing.chatMode,
           type:
             changes.type === undefined
               ? existing.type
@@ -209,47 +258,67 @@
       return requireStorage().saveMemory(record);
     }
 
-    async function completePending(roleId, memoryId, result) {
+    async function completePending(
+      roleId,
+      memoryId,
+      result,
+      chatMode = "online",
+    ) {
       const normalizedResult = normalizeResult(result);
-      return updateMemory(roleId, memoryId, {
-        ...normalizedResult,
-        status: "sent",
-        lastError: null,
-      });
+      return updateMemory(
+        roleId,
+        memoryId,
+        {
+          ...normalizedResult,
+          status: "sent",
+          lastError: null,
+        },
+        chatMode,
+      );
     }
 
-    async function markPendingFailed(roleId, memoryId, error) {
+    async function markPendingFailed(
+      roleId,
+      memoryId,
+      error,
+      chatMode = "online",
+    ) {
       const source =
         error && typeof error === "object" ? error : { message: String(error) };
       const apiError =
         source.apiError && typeof source.apiError === "object"
           ? source.apiError
           : {};
-      return updateMemory(roleId, memoryId, {
-        status: "pending",
-        lastError: {
-          title: normalizeText(
-            apiError.title || source.title || "记忆生成失败",
-            DEFAULT_LIMITS.title,
-          ),
-          message: normalizeText(
-            apiError.message || source.message || "暂时无法生成记忆。",
-            DEFAULT_LIMITS.summary,
-          ),
-          nextStep: normalizeText(
-            apiError.nextStep ||
-              source.nextStep ||
-              "检查 API 配置和网络后点击重试。",
-            DEFAULT_LIMITS.summary,
-          ),
-          status: Number(source.status) || 0,
-          time: now(),
+      return updateMemory(
+        roleId,
+        memoryId,
+        {
+          status: "pending",
+          lastError: {
+            title: normalizeText(
+              apiError.title || source.title || "记忆生成失败",
+              DEFAULT_LIMITS.title,
+            ),
+            message: normalizeText(
+              apiError.message || source.message || "暂时无法生成记忆。",
+              DEFAULT_LIMITS.summary,
+            ),
+            nextStep: normalizeText(
+              apiError.nextStep ||
+                source.nextStep ||
+                "检查 API 配置和网络后点击重试。",
+              DEFAULT_LIMITS.summary,
+            ),
+            status: Number(source.status) || 0,
+            time: now(),
+          },
         },
-      });
+        chatMode,
+      );
     }
 
-    async function deleteMemory(roleId, memoryId) {
-      const existing = await getForRole(roleId, memoryId);
+    async function deleteMemory(roleId, memoryId, chatMode = "online") {
+      const existing = await getForRole(roleId, memoryId, chatMode);
       if (!existing) return false;
       return requireStorage().deleteMemory(existing.id);
     }

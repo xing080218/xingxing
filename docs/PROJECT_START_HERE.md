@@ -121,10 +121,13 @@
 
 ### 记忆总结触发
 
+- 记忆正文、计数器、pending 状态、重试和后台任务统一按 `roleId + chatMode` 隔离；`chatMode` 只允许 `online` 或 `offline`，旧记忆和旧计数器缺少该字段时迁移为 `online`。
+- 线上、线下聊天记录继续共享；记忆管理和自动总结只读取当前模式，不能让一个模式查看、编辑、删除、重试或推进另一个模式的记忆。
+- 组装聊天上下文时同时读取两种模式的记忆，固定按“线上记忆 → 线下记忆”的顺序注入，任何一侧为空时安全跳过。
 - 记忆总结页的自动总结设置由用户手动填写：短期记忆按未总结的有效聊天条数触发，长期记忆按已生成、尚未归入长期总结的短期记忆条数触发；默认均为 `20`，允许 `1–1000` 的整数。
-- 两个阈值是轻量全局设置，保存在 `localStorage` 的 `pocket-lab-memory-short-threshold` 和 `pocket-lab-memory-long-threshold`；记忆正文、角色隔离和计数器仍保存在 IndexedDB。
+- 线上、线下各自保存短期与长期阈值，分别使用 `pocket-lab-memory-online-short-threshold`、`pocket-lab-memory-online-long-threshold`、`pocket-lab-memory-offline-short-threshold`、`pocket-lab-memory-offline-long-threshold`；旧全局键只作为迁移来源，分别继承到两种模式，保存某一种模式时不得改写另一种模式。
 - 修改阈值只影响后续触发，不清空已有记忆、不重置聊天计数；保存后立即检查当前角色，未来聊天按新阈值执行。非法值或保存失败必须显示明确原因，不能静默采用。
-- 阈值读取必须发生在触发判断时，不能让 `app.js` 或其他模块另存一份固定 `20`；短期和长期记忆仍严格按当前 `roleId` 隔离。
+- 阈值读取必须发生在触发判断时，并把当前 `chatMode` 传入设置层，不能让 `app.js`、记忆页面或服务层另存一份固定 `20`；自动总结严格按当前 `roleId + chatMode` 读取阈值、计数器和记忆。
 
 ### 当前设备策略
 

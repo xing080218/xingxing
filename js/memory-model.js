@@ -12,6 +12,7 @@
   }
 })(typeof globalThis !== "undefined" ? globalThis : this, () => {
   const PRIMARY_ROLE_ID = "primary-character";
+  const CHAT_MODES = Object.freeze(["online", "offline"]);
   const MEMORY_TYPES = Object.freeze(["short", "long"]);
   const MEMORY_STATUSES = Object.freeze(["sent", "pending"]);
 
@@ -61,6 +62,29 @@
     return Math.floor(count);
   }
 
+  function normalizeMemoryChatMode(value) {
+    const mode = typeof value === "string" ? value.trim() : "";
+    return CHAT_MODES.includes(mode) ? mode : "";
+  }
+
+  function getMemoryChatMode(value, fallback = "online") {
+    const source =
+      value && typeof value === "object" && !Array.isArray(value) ? value : {};
+    return (
+      normalizeMemoryChatMode(source.chatMode) ||
+      normalizeMemoryChatMode(fallback) ||
+      "online"
+    );
+  }
+
+  function memoryCounterId(roleId, chatMode = "online") {
+    const normalizedRoleId = normalizeStableId(roleId);
+    const normalizedMode = normalizeMemoryChatMode(chatMode) || "online";
+    return normalizedRoleId
+      ? `${normalizedRoleId}::${normalizedMode}`
+      : "";
+  }
+
   function normalizeMemoryRecord(value, fallbackRoleId = PRIMARY_ROLE_ID) {
     if (!value || typeof value !== "object" || Array.isArray(value)) {
       return null;
@@ -84,6 +108,7 @@
       ? source.status
       : "sent";
     const type = MEMORY_TYPES.includes(source.type) ? source.type : "short";
+    const chatMode = getMemoryChatMode(source);
     const fallbackTitle = status === "pending" ? "待生成记忆" : "未命名记忆";
     const title = (titleValue || summary.slice(0, 80) || fallbackTitle).slice(
       0,
@@ -96,6 +121,7 @@
       ...source,
       id,
       roleId,
+      chatMode,
       type,
       title,
       summary,
@@ -129,6 +155,13 @@
     if (value.status !== undefined && !MEMORY_STATUSES.includes(value.status)) {
       throw new Error(`记忆 ${id} 的状态无效。`);
     }
+    if (
+      value.chatMode !== undefined &&
+      value.chatMode !== "" &&
+      !CHAT_MODES.includes(value.chatMode)
+    ) {
+      throw new Error(`记忆 ${id} 的聊天模式无效。`);
+    }
 
     const normalized = normalizeMemoryRecord(value, fallbackRoleId);
     if (!normalized) {
@@ -153,10 +186,13 @@
     ).filter((id) => validMessageIdSet.has(id));
     const longCoveredMemoryIds = uniqueStableIds(source.longCoveredMemoryIds);
     const updatedAt = Number(source.updatedAt);
+    const chatMode = getMemoryChatMode(source);
 
     return {
       ...source,
+      id: memoryCounterId(roleId, chatMode),
       roleId,
+      chatMode,
       validMessageIds,
       validMessageCount: validMessageIds.length,
       shortCoveredMessageIds,
@@ -170,9 +206,13 @@
     };
   }
 
-  function emptyMemoryCounter(roleId) {
+  function emptyMemoryCounter(roleId, chatMode = "online") {
+    const normalizedRoleId = normalizeStableId(roleId);
+    const normalizedMode = normalizeMemoryChatMode(chatMode) || "online";
     return {
-      roleId: normalizeStableId(roleId),
+      id: memoryCounterId(normalizedRoleId, normalizedMode),
+      roleId: normalizedRoleId,
+      chatMode: normalizedMode,
       validMessageIds: [],
       validMessageCount: 0,
       shortCoveredMessageIds: [],
@@ -185,12 +225,16 @@
 
   return {
     PRIMARY_ROLE_ID,
+    CHAT_MODES,
     MEMORY_TYPES,
     MEMORY_STATUSES,
     normalizeStableId,
     getMemoryRoleId,
     uniqueStableIds,
     normalizeNonNegativeInteger,
+    normalizeMemoryChatMode,
+    getMemoryChatMode,
+    memoryCounterId,
     normalizeMemoryRecord,
     validateMemoryRecord,
     normalizeMemoryCounter,

@@ -228,7 +228,7 @@
     <link rel="stylesheet" href="/conversation-tabs.css?v=20261202-02" />
     <link rel="stylesheet" href="/moments.css?v=20261202-02" />
     <link rel="stylesheet" href="/liquid-glass.css?v=20261128-02" />
-    <link rel="stylesheet" href="/memory.css?v=20261202-04" />
+    <link rel="stylesheet" href="/memory.css?v=20261202-12" />
   </head>
   <body>
     <aside
@@ -265,7 +265,7 @@
     <div class="bootstrap-status" id="bootstrap-status" role="status" aria-live="polite">
       <strong id="bootstrap-title">正在打开濴星语</strong>
       <span id="bootstrap-message">页面已开始加载，正在检查本地服务。</span>
-      <span class="bootstrap-build" id="bootstrap-build">启动版本 20261202-11</span>
+      <span class="bootstrap-build" id="bootstrap-build">启动版本 20261203-01</span>
       <ol class="bootstrap-steps" aria-label="启动检查">
         <li class="bootstrap-step" data-bootstrap-step="page" data-state="ok">
           <span class="bootstrap-step-marker" aria-hidden="true">1</span>
@@ -1916,6 +1916,31 @@
                         <option value="">暂无角色</option>
                       </select>
                     </label>
+                    <div
+                      class="memory-mode-switch"
+                      id="memory-mode-switch"
+                      role="tablist"
+                      aria-label="选择记忆范围"
+                    >
+                      <button
+                        id="memory-mode-online"
+                        type="button"
+                        role="tab"
+                        aria-selected="true"
+                        data-memory-mode="online"
+                      >
+                        线上聊天
+                      </button>
+                      <button
+                        id="memory-mode-offline"
+                        type="button"
+                        role="tab"
+                        aria-selected="false"
+                        data-memory-mode="offline"
+                      >
+                        线下聊天
+                      </button>
+                    </div>
                     <p class="memory-counter" id="memory-counter">请选择角色</p>
                   </section>
 
@@ -1923,7 +1948,7 @@
                     <div class="memory-threshold-heading">
                       <div>
                         <h2 id="memory-threshold-title">自动总结设置</h2>
-                        <p>修改后立即生效，不清空已有记忆，也不重置聊天计数。</p>
+                        <p id="memory-threshold-description">线上聊天的独立设置；修改后仅影响这个聊天范围，不清空已有记忆，也不重置聊天计数。</p>
                       </div>
                       <button id="save-memory-thresholds" type="button">保存</button>
                     </div>
@@ -2705,22 +2730,22 @@
     </main>
 
     <script src="/js/character-profile.js?v=20261130-01" defer></script>
-    <script src="/js/settings-store.js?v=20261202-03" defer></script>
+    <script src="/js/settings-store.js?v=20261203-01" defer></script>
     <script src="/js/media.js?v=20261128-02" defer></script>
     <script src="/js/world-book-model.js?v=20261128-02" defer></script>
     <script src="/js/group-chat-model.js?v=20261128-02" defer></script>
     <script src="/js/self-profile-model.js?v=20261128-02" defer></script>
     <script src="/js/character-deletion-model.js?v=20261202-02" defer></script>
-    <script src="/js/memory-model.js?v=20261128-02" defer></script>
-    <script src="/js/storage.js?v=20261128-02" defer></script>
+    <script src="/js/memory-model.js?v=20261202-12" defer></script>
+    <script src="/js/storage.js?v=20261202-12" defer></script>
     <script src="/js/character-emotion-parser.js?v=20261130-05" defer></script>
     <script src="/js/character-emotion-context.js?v=20261130-05" defer></script>
     <script src="/js/chat-stream-client.js?v=20261130-05" defer></script>
     <script src="/js/chat-stream-reveal.js?v=20261130-05" defer></script>
     <script src="/js/offline-heart-client.js?v=20261130-11" defer></script>
-    <script src="/js/memory-store.js?v=20261129-01" defer></script>
-    <script src="/js/memory-api.js?v=20261129-01" defer></script>
-    <script src="/js/chat-memory-service.js?v=20261202-03" defer></script>
+    <script src="/js/memory-store.js?v=20261202-12" defer></script>
+    <script src="/js/memory-api.js?v=20261202-12" defer></script>
+    <script src="/js/chat-memory-service.js?v=20261203-01" defer></script>
     <script src="/js/home-screen-model.js?v=20261129-03" defer></script>
     <script src="/js/home-screen-store.js?v=20261128-02" defer></script>
     <script src="/js/home-screen-app.js?v=20261128-02" defer></script>
@@ -2743,7 +2768,7 @@
     <script src="/js/chat-mode-model.js?v=20261202-02" defer></script>
     <script src="/js/reply-reveal.js?v=20261128-02" defer></script>
     <script src="/js/world-book-app.js?v=20261128-02" defer></script>
-    <script src="/js/memory-app.js?v=20261202-03" defer></script>
+    <script src="/js/memory-app.js?v=20261203-01" defer></script>
     <script src="/js/chat-list-model.js?v=20261128-02" defer></script>
     <script src="/js/chat-history-search-model.js?v=20261201-07" defer></script>
     <script src="/js/chat-history-search-app.js?v=20261201-07" defer></script>
@@ -2767,7 +2792,7 @@
     <link rel="stylesheet" href="/chat-history-search.css?v=20261201-07" />
     <link rel="stylesheet" href="/chat-message-actions.css?v=20261202-06" />
     <script src="/js/chat-message-actions.js?v=20261202-06" defer></script>
-    <script src="/app.js?v=20261202-08" defer></script>
+    <script src="/app.js?v=20261202-12" defer></script>
     <noscript>
       <div class="bootstrap-status bootstrap-status-error">
         <strong>浏览器没有启用 JavaScript</strong>

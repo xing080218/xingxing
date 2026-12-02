@@ -13,10 +13,35 @@
       <button id="memory-back" type="button">Back</button>
       <button id="add-memory" type="button">Add</button>
       <select id="memory-role-select"></select>
+      <div
+        id="memory-mode-switch"
+        role="tablist"
+        aria-label="Memory mode"
+      >
+        <button
+          id="memory-mode-online"
+          type="button"
+          role="tab"
+          data-memory-mode="online"
+          aria-selected="true"
+        >
+          Online
+        </button>
+        <button
+          id="memory-mode-offline"
+          type="button"
+          role="tab"
+          data-memory-mode="offline"
+          aria-selected="false"
+        >
+          Offline
+        </button>
+      </div>
       <p id="memory-counter"></p>
 
       <section>
         <h2 id="memory-threshold-title">Thresholds</h2>
+        <p id="memory-threshold-description"></p>
         <input id="memory-short-threshold" type="number" min="1" max="1000" value="20">
         <input id="memory-long-threshold" type="number" min="1" max="1000" value="20">
         <button id="save-memory-thresholds" type="button">Save</button>
@@ -208,7 +233,7 @@
             : null;
         }
 
-        async function reopenMemories(roleId) {
+        async function reopenMemories(roleId, chatMode = "online") {
           return new Promise((resolve, reject) => {
             const request = window.indexedDB.open(
               window.PocketLabStorage.dbName,
@@ -223,8 +248,8 @@
                 );
                 const listRequest = transaction
                   .objectStore("memories")
-                  .index("by-role")
-                  .getAll(roleId);
+                  .index("by-role-mode")
+                  .getAll([roleId, chatMode]);
                 listRequest.onerror = () => reject(listRequest.error);
                 listRequest.onsuccess = () => {
                   resolve(listRequest.result);
@@ -241,12 +266,14 @@
         try {
           const nativeFetch = window.__nativeFetch;
           await window.PocketLabStorage.open();
-          window.localStorage.removeItem(
+          [
+            "pocket-lab-memory-online-short-threshold",
+            "pocket-lab-memory-online-long-threshold",
+            "pocket-lab-memory-offline-short-threshold",
+            "pocket-lab-memory-offline-long-threshold",
             "pocket-lab-memory-short-threshold",
-          );
-          window.localStorage.removeItem(
             "pocket-lab-memory-long-threshold",
-          );
+          ].forEach((key) => window.localStorage.removeItem(key));
           window.confirm = () => true;
           const app = window.PocketLabMemoryApp;
 
@@ -266,7 +293,11 @@
             "memory-back",
             "add-memory",
             "memory-role-select",
+            "memory-mode-switch",
+            "memory-mode-online",
+            "memory-mode-offline",
             "memory-counter",
+            "memory-threshold-description",
             "memory-short-threshold",
             "memory-long-threshold",
             "save-memory-thresholds",
@@ -350,6 +381,18 @@
           assertEqual(state.roleId, "role-a", "initial role should be active");
           assertEqual(state.records.length, 0, "initial role should have no memories");
           assertEqual(
+            state.chatMode,
+            "online",
+            "memory page should default to online mode",
+          );
+          assertEqual(
+            document
+              .getElementById("memory-mode-online")
+              .getAttribute("aria-selected"),
+            "true",
+            "online mode should be selected by default",
+          );
+          assertEqual(
             state.thresholds.short,
             20,
             "short memory threshold should default to 20",
@@ -371,23 +414,39 @@
           );
           assertEqual(
             window.localStorage.getItem(
-              "pocket-lab-memory-short-threshold",
+              "pocket-lab-memory-online-short-threshold",
             ),
             "4",
-            "short threshold should persist in local storage",
+            "online short threshold should persist in local storage",
           );
           assertEqual(
             window.localStorage.getItem(
-              "pocket-lab-memory-long-threshold",
+              "pocket-lab-memory-online-long-threshold",
             ),
             "3",
-            "long threshold should persist in local storage",
+            "online long threshold should persist in local storage",
+          );
+          assertEqual(
+            window.localStorage.getItem(
+              "pocket-lab-memory-offline-short-threshold",
+            ),
+            null,
+            "saving online thresholds should not create offline thresholds",
           );
           assert(
             document
               .getElementById("memory-short-rule")
               .textContent.includes("4"),
             "short memory rule copy should use the saved threshold",
+          );
+          assert(
+            document
+              .getElementById("memory-threshold-description")
+              .textContent.includes("线上聊天") &&
+              document
+                .getElementById("memory-threshold-description")
+                .textContent.includes("独立设置"),
+            "online threshold copy should identify the independent mode",
           );
 
           document.getElementById("memory-short-threshold").value = "0";
@@ -455,6 +514,249 @@
             roleAMemory.title,
             "Role A manual memory",
             "editing one field should preserve the title",
+          );
+
+          document.getElementById("memory-mode-offline").click();
+          await waitFor(
+            () =>
+              app.getState().chatMode === "offline" &&
+              !app.getState().loading,
+            "switch to offline memories",
+          );
+          assertEqual(
+            app.getState().records.length,
+            0,
+            "online memories should not appear in offline mode",
+          );
+          assertEqual(
+            document
+              .getElementById("memory-mode-offline")
+              .getAttribute("aria-selected"),
+            "true",
+            "offline mode should become selected",
+          );
+          assertEqual(
+            app.getState().thresholds.short,
+            20,
+            "offline thresholds should keep their own default",
+          );
+          assertEqual(
+            app.getState().thresholds.long,
+            20,
+            "offline long threshold should not inherit the online save",
+          );
+          assertEqual(
+            document.getElementById("memory-short-threshold").value,
+            "20",
+            "offline form should display the offline short threshold",
+          );
+          assert(
+            document
+              .getElementById("memory-threshold-description")
+              .textContent.includes("线下聊天"),
+            "offline threshold copy should identify the independent mode",
+          );
+
+          document.getElementById("memory-short-threshold").value = "7";
+          document.getElementById("memory-long-threshold").value = "2";
+          document.getElementById("save-memory-thresholds").click();
+          await waitFor(
+            () =>
+              app.getState().thresholds.short === 7 &&
+              app.getState().thresholds.long === 2 &&
+              !app.getState().thresholdSaving,
+            "offline threshold save",
+          );
+          assertEqual(
+            window.localStorage.getItem(
+              "pocket-lab-memory-offline-short-threshold",
+            ),
+            "7",
+            "offline short threshold should persist separately",
+          );
+          assertEqual(
+            window.localStorage.getItem(
+              "pocket-lab-memory-offline-long-threshold",
+            ),
+            "2",
+            "offline long threshold should persist separately",
+          );
+          assertEqual(
+            window.localStorage.getItem(
+              "pocket-lab-memory-online-short-threshold",
+            ),
+            "4",
+            "saving offline thresholds should not change online thresholds",
+          );
+
+          addMemory({
+            title: "Role A offline memory",
+            summary: "Role A offline-only summary",
+          });
+          await waitFor(
+            () => app.getState().records.length === 1,
+            "offline memory creation",
+          );
+          let offlineMemory = app.getState().records[0];
+          assertEqual(
+            offlineMemory.chatMode,
+            "offline",
+            "offline-created memory should store offline mode",
+          );
+
+          document
+            .querySelector(
+              `.memory-card[data-memory-id="${offlineMemory.id}"] [data-action="edit"]`,
+            )
+            .click();
+          document.getElementById("memory-summary").value =
+            "Role A edited offline summary";
+          submitMemoryForm();
+          await waitFor(
+            async () => {
+              const record =
+                await window.PocketLabMemoryStore.getForRole(
+                  "role-a",
+                  offlineMemory.id,
+                  "offline",
+                );
+              return record?.summary === "Role A edited offline summary";
+            },
+            "offline memory edit",
+          );
+          assertEqual(
+            await window.PocketLabMemoryStore.getForRole(
+              "role-a",
+              offlineMemory.id,
+              "online",
+            ),
+            null,
+            "an offline memory must not be readable as online",
+          );
+
+          const pendingOffline =
+            await window.PocketLabMemoryStore.createPending({
+              roleId: "role-a",
+              chatMode: "offline",
+              type: "short",
+              title: "Pending offline",
+              sourceMessages: [
+                { role: "user", content: "Offline user message" },
+                { role: "assistant", content: "Offline assistant message" },
+              ],
+            });
+          await app.open({ roleId: "role-a", chatMode: "offline" });
+          const callsBeforeOfflineRetry =
+            window.__memoryMock.calls.length;
+          document
+            .querySelector(
+              `.memory-card[data-memory-id="${pendingOffline.id}"] [data-action="retry"]`,
+            )
+            .click();
+          await waitFor(
+            async () => {
+              const record =
+                await window.PocketLabMemoryStore.getForRole(
+                  "role-a",
+                  pendingOffline.id,
+                  "offline",
+                );
+              return record?.status === "sent";
+            },
+            "offline pending memory retry",
+          );
+          await window.PocketLabChatMemory.waitForIdle("role-a");
+          const offlineRetryCalls =
+            window.__memoryMock.calls.slice(callsBeforeOfflineRetry);
+          const offlineShortRetryCalls = offlineRetryCalls.filter(
+            (call) =>
+              call.body.chatMode === "offline" &&
+              call.body.type === "short",
+          );
+          assertEqual(
+            offlineShortRetryCalls.length,
+            1,
+            "offline retry should make exactly one short-memory request",
+          );
+          assert(
+            offlineRetryCalls.some(
+              (call) =>
+                call.body.chatMode === "offline" &&
+                call.body.type === "long",
+            ),
+            "offline retry should still trigger the offline long threshold",
+          );
+          const offlineRetryCall = offlineShortRetryCalls[0];
+          assertEqual(
+            offlineRetryCall.body.chatMode,
+            "offline",
+            "offline retry request should include offline mode",
+          );
+          assertEqual(
+            offlineRetryCall.body.roleId,
+            "role-a",
+            "offline retry request should include the selected role",
+          );
+          assert(
+            offlineRetryCall.body.existingMemories.some(
+              (memory) =>
+                memory.summary === "Role A edited offline summary",
+            ),
+            "offline retry should include offline memories",
+          );
+          assert(
+            !offlineRetryCall.body.existingMemories.some(
+              (memory) => memory.summary === "Role A edited summary",
+            ),
+            "offline retry should exclude online memories",
+          );
+
+          document
+            .querySelector(
+              `.memory-card[data-memory-id="${offlineMemory.id}"] [data-action="delete"]`,
+            )
+            .click();
+          await waitFor(
+            async () =>
+              !(await window.PocketLabMemoryStore.getForRole(
+                "role-a",
+                offlineMemory.id,
+                "offline",
+              )),
+            "offline memory deletion",
+          );
+
+          document.getElementById("memory-mode-online").click();
+          await waitFor(
+            () =>
+              app.getState().chatMode === "online" &&
+              !app.getState().loading,
+            "switch back to online memories",
+          );
+          assertEqual(
+            app.getState().records.length,
+            1,
+            "offline memories should not appear in online mode",
+          );
+          assertEqual(
+            app.getState().records[0].summary,
+            "Role A edited summary",
+            "online memory should remain unchanged after offline edits",
+          );
+          assertEqual(
+            app.getState().thresholds.short,
+            4,
+            "switching back online should restore online short threshold",
+          );
+          assertEqual(
+            app.getState().thresholds.long,
+            3,
+            "switching back online should restore online long threshold",
+          );
+          assertEqual(
+            document.getElementById("memory-short-threshold").value,
+            "4",
+            "online form should retain its independent short threshold",
           );
 
           await app.open({ roleId: "role-b" });
@@ -573,6 +875,11 @@
             retryCall.body.roleId,
             "role-a",
             "retry request should contain the selected role",
+          );
+          assertEqual(
+            retryCall.body.chatMode,
+            "online",
+            "online retry request should include online mode",
           );
           assertEqual(
             retryCall.body.apiKey,
@@ -728,7 +1035,7 @@
             "deleting role B memory should not affect role A",
           );
 
-          const reopenedA = await reopenMemories("role-a");
+          const reopenedA = await reopenMemories("role-a", "online");
           assertEqual(
             reopenedA.length,
             2,
@@ -741,6 +1048,42 @@
             reopenedGenerated.summary,
             "角色 A 的新总结",
             "a fresh IndexedDB connection should retain generated summaries",
+          );
+
+          const legacyRecord =
+            await window.PocketLabStorage.saveMemory({
+              id: "legacy-memory-without-mode",
+              roleId: "legacy-role",
+              type: "short",
+              title: "Legacy memory",
+              summary: "Legacy memory remains online",
+              createTime: Date.now(),
+              status: "sent",
+            });
+          assertEqual(
+            legacyRecord.chatMode,
+            "online",
+            "legacy memories without a mode should be saved as online",
+          );
+          const legacyOnline =
+            await window.PocketLabMemoryStore.listByRole(
+              "legacy-role",
+              "online",
+            );
+          const legacyOffline =
+            await window.PocketLabMemoryStore.listByRole(
+              "legacy-role",
+              "offline",
+            );
+          assertEqual(
+            legacyOnline.length,
+            1,
+            "legacy memory should remain visible in online mode",
+          );
+          assertEqual(
+            legacyOffline.length,
+            0,
+            "legacy memory should not leak into offline mode",
           );
 
           characterList = [];
@@ -767,12 +1110,13 @@
             "PASS",
             `assertions=${assertions.length}`,
             "roles=isolated",
+            "modes=isolated",
             "crud=ok",
             "pending=ok",
             "retry=ok",
             "errors=http,malformed,empty",
             "persistence=ok",
-            "thresholds=persisted",
+            "thresholds=online,offline",
           ].join(" ");
           result.textContent = passedText;
           document.title = passedText;

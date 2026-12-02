@@ -22,6 +22,8 @@
   });
   const SHORT_MESSAGE_THRESHOLD = DEFAULT_MEMORY_THRESHOLDS.short;
   const LONG_MEMORY_THRESHOLD = DEFAULT_MEMORY_THRESHOLDS.long;
+  const CHAT_MODES = Object.freeze(["online", "offline"]);
+  const DEFAULT_CHAT_MODE = "online";
   const DEFAULT_CONTEXT_LENGTH = 8000;
   const MAX_SOURCE_MESSAGE_LENGTH = 4000;
   const MAX_SOURCE_MEMORY_LENGTH = 12000;
@@ -36,6 +38,24 @@
 
   function normalizeRoleId(value) {
     return normalizeStableId(value);
+  }
+
+  function normalizeChatMode(value, fallback = DEFAULT_CHAT_MODE) {
+    const mode = typeof value === "string" ? value.trim() : "";
+    if (!mode) return fallback;
+    return CHAT_MODES.includes(mode) ? mode : "";
+  }
+
+  function requireChatMode(value, fallback = DEFAULT_CHAT_MODE) {
+    const mode = normalizeChatMode(value, fallback);
+    if (!mode) {
+      throw new Error("聊天模式只能是线上聊天或线下聊天。");
+    }
+    return mode;
+  }
+
+  function modeJobKey(roleId, chatMode) {
+    return `${roleId}::${chatMode}`;
   }
 
   function normalizeThreshold(value, fallback) {
@@ -91,8 +111,13 @@
       });
   }
 
-  function filterValidMessages(messages, roleId = "") {
+  function filterValidMessages(
+    messages,
+    roleId = "",
+    chatMode = DEFAULT_CHAT_MODE,
+  ) {
     const normalizedRoleId = normalizeRoleId(roleId);
+    const normalizedChatMode = requireChatMode(chatMode);
     const seen = new Set();
     return (Array.isArray(messages) ? messages : [])
       .map((message) => {
@@ -107,6 +132,13 @@
         if (
           message.role !== "user" &&
           message.role !== "assistant"
+        ) {
+          return null;
+        }
+        const messageChatMode = normalizeChatMode(message.chatMode);
+        if (
+          !messageChatMode ||
+          messageChatMode !== normalizedChatMode
         ) {
           return null;
         }
@@ -129,6 +161,7 @@
           id,
           content,
           role: message.role,
+          chatMode: normalizedChatMode,
         };
       })
       .filter(Boolean);
@@ -228,6 +261,89 @@
     return context;
   }
 
+  function hasSentMemory(records) {
+    return (Array.isArray(records) ? records : []).some(
+      (record) =>
+        record &&
+        record.status === "sent" &&
+        typeof record.summary === "string" &&
+        record.summary.trim(),
+    );
+  }
+
+  function buildModeMemoryContext(
+    chatMode,
+    records,
+    maxLength = DEFAULT_CONTEXT_LENGTH,
+  ) {
+    const normalizedChatMode = requireChatMode(chatMode);
+    const limit = Math.max(
+      0,
+      Math.min(
+        20000,
+        Number(maxLength) || DEFAULT_CONTEXT_LENGTH,
+      ),
+    );
+    if (!limit || !hasSentMemory(records)) return "";
+    const label =
+      normalizedChatMode === "offline"
+        ? "线下聊天记忆"
+        : "线上聊天记忆";
+    const header = `${label}：\n`;
+    if (limit <= header.length) return header.slice(0, limit);
+    const body = buildMemoryContext(
+      records,
+      Math.max(0, limit - header.length),
+    );
+    return body ? `${header}${body}` : "";
+  }
+
+  function buildCombinedMemoryContext(
+    recordsByMode,
+    maxLength = DEFAULT_CONTEXT_LENGTH,
+  ) {
+    const limit = Math.max(
+      0,
+      Math.min(
+        20000,
+        Number(maxLength) || DEFAULT_CONTEXT_LENGTH,
+      ),
+    );
+    if (!limit) return "";
+    const sections = CHAT_MODES.map((chatMode) => ({
+      chatMode,
+      records:
+        recordsByMode &&
+        typeof recordsByMode === "object" &&
+        !Array.isArray(recordsByMode)
+          ? recordsByMode[chatMode]
+          : [],
+    })).filter((section) => hasSentMemory(section.records));
+
+    let context = "";
+    let remaining = limit;
+    sections.forEach((section, index) => {
+      const separator = context ? "\n\n" : "";
+      const remainingSections = sections.length - index;
+      const available = Math.max(0, remaining - separator.length);
+      if (!available || !remainingSections) return;
+      const sectionBudget = Math.max(
+        1,
+        Math.floor(available / remainingSections),
+      );
+      const next = buildModeMemoryContext(
+        section.chatMode,
+        section.records,
+        sectionBudget,
+      );
+      if (!next) return;
+      const appended = `${separator}${next}`;
+      context += appended.slice(0, remaining);
+      remaining = Math.max(0, remaining - appended.length);
+    });
+    return context;
+  }
+
   function createChatMemoryService(options = {}) {
     const now =
       typeof options.now === "function" ? options.now : () => Date.now();
@@ -240,10 +356,12 @@
     const resolveApi = () =>
       options.memoryApi || root.PocketLabMemoryApi || null;
 
-    function resolveThresholds() {
+    function resolveThresholds(chatMode = DEFAULT_CHAT_MODE) {
       try {
         if (typeof options.getThresholds === "function") {
-          return normalizeMemoryThresholds(options.getThresholds());
+          return normalizeMemoryThresholds(
+            options.getThresholds(chatMode),
+          );
         }
         if (options.thresholds) {
           return normalizeMemoryThresholds(options.thresholds);
@@ -253,7 +371,7 @@
           typeof root.PocketLabSettings.readMemoryThresholds === "function"
         ) {
           return normalizeMemoryThresholds(
-            root.PocketLabSettings.readMemoryThresholds(),
+            root.PocketLabSettings.readMemoryThresholds(chatMode),
           );
         }
       } catch {
@@ -286,15 +404,20 @@
       return api;
     }
 
-    function queueRole(roleId, work) {
-      const previous = queues.get(roleId) || Promise.resolve();
+    function queueMode(roleId, chatMode, work) {
+      const normalizedChatMode = requireChatMode(chatMode);
+      const key = modeJobKey(roleId, normalizedChatMode);
+      const previous = queues.get(key) || Promise.resolve();
       const current = previous.then(work, work);
-      queues.set(roleId, current.catch(() => undefined));
+      queues.set(key, current.catch(() => undefined));
       return current;
     }
 
-    function getRecords(roleId) {
-      return requireStore().listByRole(roleId);
+    function getRecords(roleId, chatMode) {
+      return requireStore().listByRole(
+        roleId,
+        requireChatMode(chatMode),
+      );
     }
 
     function countByType(records) {
@@ -334,24 +457,6 @@
         .filter(Boolean);
     }
 
-    function findPendingBySources(records, type, sourceIds) {
-      const wanted = new Set(uniqueIds(sourceIds));
-      if (!wanted.size) return null;
-      return (
-        records.find((record) => {
-          if (record.type !== type || record.status !== "pending") return false;
-          const existing =
-            type === "short"
-              ? sourceIdsForRecord(record, "sourceMessageIds")
-              : sourceIdsForRecord(record, "sourceMemoryIds");
-          return (
-            existing.length === wanted.size &&
-            existing.every((id) => wanted.has(id))
-          );
-        }) || null
-      );
-    }
-
     function findAnyPending(records, type) {
       return records.some(
         (record) => record.type === type && record.status === "pending",
@@ -362,10 +467,11 @@
       return requireStorage().saveMemoryCounter(counter);
     }
 
-    async function reconcileCounter(roleId) {
+    async function reconcileCounter(roleId, chatMode) {
+      const normalizedChatMode = requireChatMode(chatMode);
       const [counter, records] = await Promise.all([
-        requireStorage().getMemoryCounter(roleId),
-        getRecords(roleId),
+        requireStorage().getMemoryCounter(roleId, normalizedChatMode),
+        getRecords(roleId, normalizedChatMode),
       ]);
       const counts = countByType(records);
       counter.shortMemoryCount = counts.short;
@@ -403,8 +509,8 @@
       return counter;
     }
 
-    function rememberJob(roleId, promise) {
-      const entry = { roleId, promise };
+    function rememberJob(roleId, chatMode, promise) {
+      const entry = { roleId, chatMode, promise };
       activeJobs.set(promise, entry);
       promise.then(
         () => activeJobs.delete(promise),
@@ -413,18 +519,27 @@
       return promise;
     }
 
-    function enqueueBackground(roleId, work) {
-      const job = queueRole(roleId, work);
-      rememberJob(roleId, job);
+    function enqueueBackground(roleId, chatMode, work) {
+      const job = queueMode(roleId, chatMode, work);
+      rememberJob(roleId, chatMode, job);
       void job.catch(() => undefined);
       return job;
     }
 
-    async function markPendingFailed(roleId, record, error) {
+    async function markPendingFailed(roleId, chatMode, record, error) {
       try {
-        const current = await requireStore().getForRole(roleId, record.id);
+        const current = await requireStore().getForRole(
+          roleId,
+          record.id,
+          chatMode,
+        );
         if (!current || current.status !== "pending") return;
-        await requireStore().markPendingFailed(roleId, record.id, error);
+        await requireStore().markPendingFailed(
+          roleId,
+          record.id,
+          error,
+          chatMode,
+        );
       } catch {
         // A missing record means the user deleted it while the request ran.
       }
@@ -432,17 +547,31 @@
 
     async function finalizePendingInternal({
       roleId,
+      chatMode,
       memoryId,
       result,
       config,
     }) {
+      const normalizedChatMode = requireChatMode(chatMode);
       const store = requireStore();
-      const record = await store.getForRole(roleId, memoryId);
+      const record = await store.getForRole(
+        roleId,
+        memoryId,
+        normalizedChatMode,
+      );
       if (!record || record.status === "sent") return record;
 
-      const saved = await store.completePending(roleId, memoryId, result);
-      const counter = await requireStorage().getMemoryCounter(roleId);
-      const records = await getRecords(roleId);
+      const saved = await store.completePending(
+        roleId,
+        memoryId,
+        result,
+        normalizedChatMode,
+      );
+      const counter = await requireStorage().getMemoryCounter(
+        roleId,
+        normalizedChatMode,
+      );
+      const records = await getRecords(roleId, normalizedChatMode);
       if (record.type === "short") {
         const covered = new Set(
           uniqueIds(counter.shortCoveredMessageIds),
@@ -468,17 +597,23 @@
       await saveCounter(counter);
 
       if (hasConfig(normalizeConfig(config))) {
-        enqueueBackground(roleId, () => sweepRole(roleId, config));
+        enqueueBackground(roleId, normalizedChatMode, () =>
+          sweepRoleInternal(roleId, config, {
+            chatMode: normalizedChatMode,
+          }),
+        );
       }
       return saved;
     }
 
-    async function sourceMessagesForIds(roleId, ids) {
+    async function sourceMessagesForIds(roleId, chatMode, ids) {
+      const normalizedChatMode = requireChatMode(chatMode);
       const wanted = uniqueIds(ids);
       if (!wanted.length) return [];
       const stored = filterValidMessages(
         await requireStorage().getMessages(roleId),
         roleId,
+        normalizedChatMode,
       );
       const map = new Map(stored.map((message) => [message.id, message]));
       const source = wanted.map((id) => map.get(id)).filter(Boolean);
@@ -487,10 +622,11 @@
         : [];
     }
 
-    async function sourceMemoriesForIds(roleId, ids) {
+    async function sourceMemoriesForIds(roleId, chatMode, ids) {
+      const normalizedChatMode = requireChatMode(chatMode);
       const wanted = uniqueIds(ids);
       if (!wanted.length) return [];
-      const records = await getRecords(roleId);
+      const records = await getRecords(roleId, normalizedChatMode);
       const map = new Map(
         records
           .filter(
@@ -507,11 +643,16 @@
         : [];
     }
 
-    async function loadPendingSources(roleId, record) {
+    async function loadPendingSources(roleId, chatMode, record) {
+      const normalizedChatMode = requireChatMode(chatMode);
       if (record.type === "short") {
         const sourceIds = sourceIdsForRecord(record, "sourceMessageIds");
         const messages = sourceIds.length
-          ? await sourceMessagesForIds(roleId, sourceIds)
+          ? await sourceMessagesForIds(
+              roleId,
+              normalizedChatMode,
+              sourceIds,
+            )
           : compactSourceMessages(record.sourceMessages);
         if (!messages.length) {
           throw new Error(
@@ -523,7 +664,11 @@
 
       const sourceIds = sourceIdsForRecord(record, "sourceMemoryIds");
       const sourceMemories = sourceIds.length
-        ? await sourceMemoriesForIds(roleId, sourceIds)
+        ? await sourceMemoriesForIds(
+            roleId,
+            normalizedChatMode,
+            sourceIds,
+          )
         : compactSourceMemories(record.sourceMemories);
       if (!sourceMemories.length) {
         throw new Error(
@@ -543,19 +688,34 @@
       };
     }
 
-    async function requestPendingSummary(roleId, record, config) {
-      const current = await requireStore().getForRole(roleId, record.id);
+    async function requestPendingSummary(
+      roleId,
+      chatMode,
+      record,
+      config,
+    ) {
+      const normalizedChatMode = requireChatMode(chatMode);
+      const current = await requireStore().getForRole(
+        roleId,
+        record.id,
+        normalizedChatMode,
+      );
       if (!current || current.status === "sent") return current;
 
-      const sources = await loadPendingSources(roleId, current);
+      const sources = await loadPendingSources(
+        roleId,
+        normalizedChatMode,
+        current,
+      );
 
       const result = await requireApi().requestSummary({
         config: normalizeConfig(config),
         roleId,
+        chatMode: normalizedChatMode,
         type: current.type,
         messages: sources.messages,
         existingMemories: buildExistingMemories(
-          await getRecords(roleId),
+          await getRecords(roleId, normalizedChatMode),
         ),
       });
 
@@ -563,39 +723,64 @@
       // responding. Re-read the source before accepting the summary.
       await loadPendingSources(
         roleId,
-        await requireStore().getForRole(roleId, current.id),
+        normalizedChatMode,
+        await requireStore().getForRole(
+          roleId,
+          current.id,
+          normalizedChatMode,
+        ),
       );
       return finalizePendingInternal({
         roleId,
+        chatMode: normalizedChatMode,
         memoryId: current.id,
         result,
         config,
       });
     }
 
-    function startPendingJob(roleId, record, config) {
+    function startPendingJob(roleId, chatMode, record, config) {
       if (!hasConfig(normalizeConfig(config))) {
         return Promise.resolve(record);
       }
-      return enqueueBackground(roleId, async () => {
+      const normalizedChatMode = requireChatMode(chatMode);
+      return enqueueBackground(roleId, normalizedChatMode, async () => {
         try {
-          const current = await requireStore().getForRole(roleId, record.id);
+          const current = await requireStore().getForRole(
+            roleId,
+            record.id,
+            normalizedChatMode,
+          );
           if (!current || current.status !== "pending") return current;
-          return await requestPendingSummary(roleId, current, config);
+          return await requestPendingSummary(
+            roleId,
+            normalizedChatMode,
+            current,
+            config,
+          );
         } catch (error) {
-          await markPendingFailed(roleId, record, error);
+          await markPendingFailed(
+            roleId,
+            normalizedChatMode,
+            record,
+            error,
+          );
           return record;
         }
       });
     }
 
-    async function sweepRole(roleId, config, providedMessages = []) {
+    async function sweepRoleInternal(roleId, config, options = {}) {
       const normalizedRoleId = normalizeRoleId(roleId);
       if (!normalizedRoleId) return null;
-      const thresholds = resolveThresholds();
+      const normalizedChatMode = requireChatMode(options.chatMode);
+      const thresholds = resolveThresholds(normalizedChatMode);
       const [counter, records] = await Promise.all([
-        requireStorage().getMemoryCounter(normalizedRoleId),
-        getRecords(normalizedRoleId),
+        requireStorage().getMemoryCounter(
+          normalizedRoleId,
+          normalizedChatMode,
+        ),
+        getRecords(normalizedRoleId, normalizedChatMode),
       ]);
 
       if (hasConfig(normalizeConfig(config))) {
@@ -608,11 +793,13 @@
             const sourceIds = uncovered.slice(0, thresholds.short);
             const sourceMessages = await sourceMessagesForIds(
               normalizedRoleId,
+              normalizedChatMode,
               sourceIds,
             );
             if (sourceMessages.length) {
               pendingShort = await requireStore().createPending({
                 roleId: normalizedRoleId,
+                chatMode: normalizedChatMode,
                 type: "short",
                 title: "自动短期记忆",
                 summary: "",
@@ -623,6 +810,7 @@
               await saveCounter(counter);
               startPendingJob(
                 normalizedRoleId,
+                normalizedChatMode,
                 pendingShort,
                 config,
               );
@@ -651,6 +839,7 @@
           const sourceMemoryIds = sourceShorts.map((record) => record.id);
           const pendingLong = await requireStore().createPending({
             roleId: normalizedRoleId,
+            chatMode: normalizedChatMode,
             type: "long",
             title: "自动长期记忆",
             summary: "",
@@ -665,13 +854,17 @@
           await saveCounter(counter);
           startPendingJob(
             normalizedRoleId,
+            normalizedChatMode,
             pendingLong,
             config,
           );
         }
       }
 
-      const latestRecords = await getRecords(normalizedRoleId);
+      const latestRecords = await getRecords(
+        normalizedRoleId,
+        normalizedChatMode,
+      );
       const counts = countByType(latestRecords);
       counter.shortMemoryCount = counts.short;
       counter.longMemoryCount = counts.long;
@@ -679,13 +872,43 @@
       await saveCounter(counter);
       return {
         roleId: normalizedRoleId,
+        chatMode: normalizedChatMode,
         records: latestRecords,
         counter,
       };
     }
 
+    function normalizeSweepOptions(options) {
+      if (typeof options === "string") {
+        return { chatMode: requireChatMode(options) };
+      }
+      if (Array.isArray(options)) {
+        return { chatMode: DEFAULT_CHAT_MODE };
+      }
+      return {
+        chatMode: requireChatMode(options && options.chatMode),
+      };
+    }
+
+    function sweepRole(roleId, config, options = {}) {
+      const normalizedRoleId = normalizeRoleId(roleId);
+      if (!normalizedRoleId) return Promise.resolve(null);
+      const normalizedOptions = normalizeSweepOptions(options);
+      return queueMode(
+        normalizedRoleId,
+        normalizedOptions.chatMode,
+        () =>
+          sweepRoleInternal(
+            normalizedRoleId,
+            config,
+            normalizedOptions,
+          ),
+      );
+    }
+
     async function syncMessages({
       roleId,
+      chatMode = DEFAULT_CHAT_MODE,
       messages,
       config,
       replaceMissing = false,
@@ -695,13 +918,24 @@
       if (!normalizedRoleId) {
         return { ok: false, reason: "invalid_role" };
       }
-      const validMessages = filterValidMessages(messages, normalizedRoleId);
+      const normalizedChatMode = normalizeChatMode(chatMode);
+      if (!normalizedChatMode) {
+        return { ok: false, reason: "invalid_chat_mode" };
+      }
+      const validMessages = filterValidMessages(
+        messages,
+        normalizedRoleId,
+        normalizedChatMode,
+      );
       const removedIds = new Set(uniqueIds(removedMessageIds));
-      return queueRole(normalizedRoleId, async () => {
+      return queueMode(normalizedRoleId, normalizedChatMode, async () => {
         const storage = requireStorage();
         const [counter, records] = await Promise.all([
-          storage.getMemoryCounter(normalizedRoleId),
-          getRecords(normalizedRoleId),
+          storage.getMemoryCounter(
+            normalizedRoleId,
+            normalizedChatMode,
+          ),
+          getRecords(normalizedRoleId, normalizedChatMode),
         ]);
         const incomingIds = validMessages.map((message) => message.id);
         const nextIds = (
@@ -720,14 +954,15 @@
         counter.updatedAt = now();
         await saveCounter(counter);
 
-        const swept = await sweepRole(
+        const swept = await sweepRoleInternal(
           normalizedRoleId,
           config,
-          validMessages,
+          { chatMode: normalizedChatMode },
         );
         return {
           ok: true,
           roleId: normalizedRoleId,
+          chatMode: normalizedChatMode,
           validMessageIds: nextIds,
           removedMessageIds: Array.from(removedIds),
           records: swept ? swept.records : records,
@@ -737,11 +972,13 @@
 
     function removeMessages({
       roleId,
+      chatMode = DEFAULT_CHAT_MODE,
       messageIds,
       config,
     } = {}) {
       return syncMessages({
         roleId,
+        chatMode,
         messages: [],
         removedMessageIds: messageIds,
         config,
@@ -750,12 +987,14 @@
 
     async function finalizePending(args = {}) {
       const roleId = normalizeRoleId(args.roleId);
-      if (!roleId || !normalizeStableId(args.memoryId)) {
+      const chatMode = normalizeChatMode(args.chatMode);
+      if (!roleId || !chatMode || !normalizeStableId(args.memoryId)) {
         return null;
       }
-      return queueRole(roleId, () =>
+      return queueMode(roleId, chatMode, () =>
         finalizePendingInternal({
           roleId,
+          chatMode,
           memoryId: normalizeStableId(args.memoryId),
           result: args.result,
           config: args.config,
@@ -765,12 +1004,20 @@
 
     async function retryPending(args = {}) {
       const roleId = normalizeRoleId(args.roleId);
+      const chatMode = normalizeChatMode(args.chatMode);
       const memoryId = normalizeStableId(args.memoryId);
       if (!roleId || !memoryId) {
         throw new Error("缺少可重试的角色或记忆编号。");
       }
-      return queueRole(roleId, async () => {
-        const record = await requireStore().getForRole(roleId, memoryId);
+      if (!chatMode) {
+        throw new Error("这条记忆缺少有效的线上或线下聊天模式。");
+      }
+      return queueMode(roleId, chatMode, async () => {
+        const record = await requireStore().getForRole(
+          roleId,
+          memoryId,
+          chatMode,
+        );
         if (!record) {
           throw new Error("找不到这条待生成记忆，可能已被删除。");
         }
@@ -778,12 +1025,13 @@
         try {
           return await requestPendingSummary(
             roleId,
+            chatMode,
             record,
             args.config,
           );
         } catch (error) {
           try {
-            await markPendingFailed(roleId, record, error);
+            await markPendingFailed(roleId, chatMode, record, error);
           } catch {
             // Keep the original generation error for the retry UI.
           }
@@ -795,19 +1043,52 @@
     async function reconcileRole(roleId, optionsForReconcile = {}) {
       const normalizedRoleId = normalizeRoleId(roleId);
       if (!normalizedRoleId) return null;
-      return queueRole(normalizedRoleId, () =>
-        reconcileCounter(normalizedRoleId, optionsForReconcile),
+      const source =
+        typeof optionsForReconcile === "string"
+          ? { chatMode: optionsForReconcile }
+          : optionsForReconcile &&
+              typeof optionsForReconcile === "object" &&
+              !Array.isArray(optionsForReconcile)
+            ? optionsForReconcile
+            : {};
+      const normalizedChatMode = requireChatMode(
+        source.chatMode,
       );
+      return queueMode(normalizedRoleId, normalizedChatMode, async () => {
+        const counter = await reconcileCounter(
+          normalizedRoleId,
+          normalizedChatMode,
+        );
+        return {
+          roleId: normalizedRoleId,
+          chatMode: normalizedChatMode,
+          counter,
+        };
+      });
     }
 
     async function getContext(roleId, contextOptions = {}) {
       const normalizedRoleId = normalizeRoleId(roleId);
       if (!normalizedRoleId) return "";
       try {
-        const records = await getRecords(normalizedRoleId);
-        return buildMemoryContext(
-          records,
-          contextOptions.maxLength || DEFAULT_CONTEXT_LENGTH,
+        const source =
+          contextOptions &&
+          typeof contextOptions === "object" &&
+          !Array.isArray(contextOptions)
+            ? contextOptions
+            : {};
+        const recordsByMode = {};
+        await Promise.all(
+          CHAT_MODES.map(async (chatMode) => {
+            recordsByMode[chatMode] = await getRecords(
+              normalizedRoleId,
+              chatMode,
+            );
+          }),
+        );
+        return buildCombinedMemoryContext(
+          recordsByMode,
+          source.maxLength || DEFAULT_CONTEXT_LENGTH,
         );
       } catch {
         return "";
@@ -816,10 +1097,16 @@
 
     async function waitForIdle(roleId = "") {
       const normalizedRoleId = normalizeRoleId(roleId);
+      const queuedForRole = () => {
+        const promises = normalizedRoleId
+          ? CHAT_MODES.map((chatMode) =>
+              queues.get(modeJobKey(normalizedRoleId, chatMode)),
+            ).filter(Boolean)
+          : Array.from(queues.values());
+        return promises.length ? Promise.all(promises) : null;
+      };
       for (;;) {
-        const queued = normalizedRoleId
-          ? queues.get(normalizedRoleId)
-          : Promise.all(Array.from(queues.values()));
+        const queued = queuedForRole();
         if (queued) await queued.catch(() => undefined);
         const jobs = Array.from(activeJobs.values())
           .filter(
@@ -828,9 +1115,7 @@
           )
           .map((entry) => entry.promise);
         if (!jobs.length) {
-          const next = normalizedRoleId
-            ? queues.get(normalizedRoleId)
-            : Promise.all(Array.from(queues.values()));
+          const next = queuedForRole();
           if (next) await next.catch(() => undefined);
           const hasActiveJobs = normalizedRoleId
             ? Array.from(activeJobs.values()).some(
@@ -855,9 +1140,7 @@
       reconcileRole,
       getContext,
       waitForIdle,
-      sweepRole: (roleId, config) => queueRole(roleId, () =>
-        sweepRole(roleId, config),
-      ),
+      sweepRole,
     });
   }
 
@@ -867,14 +1150,21 @@
     LONG_MEMORY_THRESHOLD,
     DEFAULT_MEMORY_THRESHOLDS,
     MEMORY_THRESHOLD_BOUNDS,
+    CHAT_MODES,
+    DEFAULT_CHAT_MODE,
     DEFAULT_CONTEXT_LENGTH,
     normalizeStableId,
+    normalizeChatMode,
+    requireChatMode,
+    modeJobKey,
     normalizeConfig,
     normalizeMemoryThresholds,
     filterValidMessages,
     compactSourceMessages,
     compactSourceMemories,
     buildMemoryContext,
+    buildModeMemoryContext,
+    buildCombinedMemoryContext,
     createChatMemoryService,
     registerMessages: (...args) => defaultService.registerMessages(...args),
     syncMessages: (...args) => defaultService.syncMessages(...args),

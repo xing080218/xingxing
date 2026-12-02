@@ -1,9 +1,16 @@
 "use strict";
 
 (() => {
-  function createTurn(index) {
+  function normalizeChatMode(value) {
+    return String(value || "").trim().toLowerCase() === "offline"
+      ? "offline"
+      : "online";
+  }
+
+  function createTurn(index, chatMode) {
     return {
       index,
+      chatMode,
       id: "",
       batchId: "",
       messages: [],
@@ -33,10 +40,16 @@
         return;
       }
 
+      const chatMode = normalizeChatMode(message.chatMode);
+
       // A user message after an assistant reply always starts a new turn.
-      // Consecutive user messages before a reply remain one turn.
-      if (!currentTurn || (message.role === "user" && currentTurn.hasAssistant)) {
-        currentTurn = createTurn(turns.length);
+      // Online and offline pages also keep independent pending turns.
+      if (
+        !currentTurn ||
+        currentTurn.chatMode !== chatMode ||
+        (message.role === "user" && currentTurn.hasAssistant)
+      ) {
+        currentTurn = createTurn(turns.length, chatMode);
         turns.push(currentTurn);
       }
 
@@ -113,11 +126,19 @@
     return turns;
   }
 
-  function getPendingTurn(messages, batchId = "") {
+  function getPendingTurn(messages, batchId = "", options = {}) {
     const turns = normalizeMessageTurns(messages);
     const requestedBatchId =
       typeof batchId === "string" ? batchId.trim() : "";
-    const pendingTurns = turns.filter((turn) => turn.pending);
+    const requestedChatMode =
+      typeof options.chatMode === "string" && options.chatMode.trim()
+        ? normalizeChatMode(options.chatMode)
+        : "";
+    const pendingTurns = turns.filter(
+      (turn) =>
+        turn.pending &&
+        (!requestedChatMode || turn.chatMode === requestedChatMode),
+    );
     if (requestedBatchId) {
       return (
         pendingTurns.find((turn) => turn.batchId === requestedBatchId) || null
@@ -164,8 +185,7 @@
           content: message.content,
           ...(includeChatMode
             ? {
-                chatMode:
-                  message.chatMode === "offline" ? "offline" : "online",
+                chatMode: normalizeChatMode(message.chatMode),
               }
             : {}),
         });

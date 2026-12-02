@@ -189,6 +189,30 @@ assert.deepEqual(
   ],
 );
 
+const mixedPendingModes = [
+  message("offline-orphan", "user", "offline orphan", {
+    chatMode: "offline",
+  }),
+  message("online-pending", "user", "online pending", {
+    pendingReply: true,
+    chatMode: "online",
+  }),
+];
+const mixedPendingTurns = normalizeMessageTurns(mixedPendingModes);
+assert.equal(mixedPendingTurns.length, 2);
+assert.equal(mixedPendingTurns[0].chatMode, "offline");
+assert.equal(mixedPendingTurns[1].chatMode, "online");
+assert.equal(mixedPendingModes[0].pendingReply, false);
+assert.equal(mixedPendingModes[1].pendingReply, true);
+assert.equal(
+  getPendingTurn(mixedPendingModes, "", { chatMode: "online" }).batchId,
+  "batch-online-pending",
+);
+assert.equal(
+  getPendingTurn(mixedPendingModes, "", { chatMode: "offline" }),
+  null,
+);
+
 const legacyModeHistory = [
   message("legacy-user", "user", "legacy question"),
   message("legacy-assistant", "assistant", "legacy answer"),

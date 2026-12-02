@@ -265,6 +265,18 @@ function runTests() {
   assert.equal(sentInteraction.liked, true);
   assert.equal(sentInteraction.comment, "这条动态很有意思。");
   assert.equal(sentInteraction.updatedAt, 130);
+  assert.deepEqual(
+    model.getMomentStats(
+      model.getMoment(interactionData, "moment-interactions"),
+    ),
+    { replyCount: 1, likeCount: 1 },
+    "The user's own Moment must keep its reply and like counts.",
+  );
+  assert.deepEqual(
+    model.getMomentStats(characterMoment),
+    { replyCount: 0, likeCount: 0 },
+    "Character-authored Moments must not expose reply or like counts.",
+  );
 
   const interrupted = model.recoverInterruptedInteractions(
     model.updateInteraction(

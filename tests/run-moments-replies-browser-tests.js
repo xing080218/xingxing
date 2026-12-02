@@ -583,6 +583,28 @@ async function run() {
     await unlockApp(cdp);
     await openMoments(cdp);
 
+    const initialStats = await cdp.evaluate(`
+      (() => {
+        const card = document.querySelector(
+          '.moment-card[data-author-type="user"]'
+        );
+        const stats = card?.querySelector(".moment-stats");
+        return {
+          labels: stats
+            ? [...stats.querySelectorAll("span:not(.moment-stats-separator)")]
+                .map((entry) => entry.textContent)
+            : [],
+          hasInteractions: Boolean(
+            card?.querySelector(".moment-interactions")
+          )
+        };
+      })()
+    `);
+    assert.deepEqual(initialStats, {
+      labels: ["1 条回复", "1 人点赞"],
+      hasInteractions: true,
+    });
+
     const momentActions = await cdp.evaluate(`
       (() => {
         const group = document.querySelector(".moments-actions");
@@ -747,6 +769,18 @@ async function run() {
       false,
       "A retried reply must not reappear as failed after refresh.",
     );
+    const refreshedStats = await cdp.evaluate(`
+      (() => {
+        const stats = document.querySelector(
+          '.moment-card[data-author-type="user"] .moment-stats'
+        );
+        return stats
+          ? [...stats.querySelectorAll("span:not(.moment-stats-separator)")]
+              .map((entry) => entry.textContent)
+          : [];
+      })()
+    `);
+    assert.deepEqual(refreshedStats, ["5 条回复", "1 人点赞"]);
 
     const persisted = await cdp.evaluate(`
       (async () => {
@@ -837,7 +871,9 @@ async function run() {
             card?.querySelector(".moment-content")?.textContent || "",
           hasReplyControls: Boolean(
             card?.querySelector("[data-moment-reply-toggle]")
-          )
+          ),
+          hasStats: Boolean(card?.querySelector(".moment-stats")),
+          hasInteractions: Boolean(card?.querySelector(".moment-interactions"))
         };
       })()
     `);
@@ -845,6 +881,8 @@ async function run() {
       authorName: "Reply Test Role",
       content: RETRY_CHARACTER_REPLY,
       hasReplyControls: false,
+      hasStats: false,
+      hasInteractions: false,
     });
     const generatedPersisted = await cdp.evaluate(`
       (async () => {

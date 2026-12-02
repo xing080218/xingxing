@@ -219,6 +219,7 @@
     <link rel="stylesheet" href="/styles.css?v=20261202-04" />
     <link rel="stylesheet" href="/world-book.css?v=20261202-04" />
     <link rel="stylesheet" href="/beautify.css?v=20261202-04" />
+    <link rel="stylesheet" href="/chat-appearance.css?v=20261202-10" />
     <link rel="stylesheet" href="/self-profile.css?v=20261202-04" />
     <link rel="stylesheet" href="/home-screen.css?v=20261129-04" />
     <link rel="stylesheet" href="/group-chat.css?v=20261202-04" />
@@ -264,7 +265,7 @@
     <div class="bootstrap-status" id="bootstrap-status" role="status" aria-live="polite">
       <strong id="bootstrap-title">正在打开濴星语</strong>
       <span id="bootstrap-message">页面已开始加载，正在检查本地服务。</span>
-      <span class="bootstrap-build" id="bootstrap-build">启动版本 20261202-01</span>
+      <span class="bootstrap-build" id="bootstrap-build">启动版本 20261202-10</span>
       <ol class="bootstrap-steps" aria-label="启动检查">
         <li class="bootstrap-step" data-bootstrap-step="page" data-state="ok">
           <span class="bootstrap-step-marker" aria-hidden="true">1</span>
@@ -1691,13 +1692,133 @@
                     aria-hidden="true"
                     hidden
                   >
-                    <div class="beautify-coming-soon">
-                      <span class="beautify-coming-icon" aria-hidden="true">
-                        <span data-icon="message-square-text"></span>
-                      </span>
-                      <p class="eyebrow">CHAT APPEARANCE</p>
-                      <h2>聊天外观等待后续</h2>
-                      <p>后续可在这里扩展气泡颜色、圆角和头像样式。</p>
+                    <div class="chat-color-settings">
+                      <div class="beautify-panel-heading">
+                        <div>
+                          <p class="eyebrow">CHAT APPEARANCE</p>
+                          <h2>聊天气泡颜色</h2>
+                        </div>
+                        <p>分别设置你与角色发送的气泡背景和文字颜色，线上与线下聊天同步生效。</p>
+                      </div>
+
+                      <div class="chat-color-preview" aria-label="聊天气泡颜色实时预览">
+                        <div class="chat-color-preview-row">
+                          <span class="chat-color-preview-avatar" aria-hidden="true">雾</span>
+                          <p class="chat-color-preview-bubble is-character">
+                            今晚也可以慢慢聊，我会认真听。
+                          </p>
+                        </div>
+                        <div class="chat-color-preview-row is-self">
+                          <p class="chat-color-preview-bubble is-self">
+                            好呀，我想先听你说今天发生的事。
+                          </p>
+                        </div>
+                      </div>
+
+                      <div class="chat-color-groups">
+                        <section class="chat-color-card">
+                          <div class="chat-color-card-heading">
+                            <span class="chat-color-card-icon" aria-hidden="true">
+                              <span data-icon="message-circle"></span>
+                            </span>
+                            <div>
+                              <h4>我发送的</h4>
+                              <p>右侧消息气泡与其中文字</p>
+                            </div>
+                          </div>
+                          <div class="chat-color-controls">
+                            <label class="chat-color-control" for="beautify-self-background">
+                              <input
+                                class="chat-color-input"
+                                id="beautify-self-background"
+                                type="color"
+                                value="#d6f1fc"
+                                aria-label="我发送的气泡背景颜色"
+                              />
+                              <span class="chat-color-copy">
+                                <span class="chat-color-copy-label">气泡背景</span>
+                                <output
+                                  class="chat-color-value"
+                                  id="beautify-self-background-value"
+                                  for="beautify-self-background"
+                                >#D6F1FC</output>
+                              </span>
+                            </label>
+                            <label class="chat-color-control" for="beautify-self-text">
+                              <input
+                                class="chat-color-input"
+                                id="beautify-self-text"
+                                type="color"
+                                value="#244e63"
+                                aria-label="我发送的文字颜色"
+                              />
+                              <span class="chat-color-copy">
+                                <span class="chat-color-copy-label">文字颜色</span>
+                                <output
+                                  class="chat-color-value"
+                                  id="beautify-self-text-value"
+                                  for="beautify-self-text"
+                                >#244E63</output>
+                              </span>
+                            </label>
+                          </div>
+                        </section>
+
+                        <section class="chat-color-card">
+                          <div class="chat-color-card-heading">
+                            <span class="chat-color-card-icon" aria-hidden="true">
+                              <span data-icon="user-round"></span>
+                            </span>
+                            <div>
+                              <h4>角色发送的</h4>
+                              <p>左侧消息气泡与其中文字</p>
+                            </div>
+                          </div>
+                          <div class="chat-color-controls">
+                            <label
+                              class="chat-color-control"
+                              for="beautify-character-background"
+                            >
+                              <input
+                                class="chat-color-input"
+                                id="beautify-character-background"
+                                type="color"
+                                value="#fffdf8"
+                                aria-label="角色发送的气泡背景颜色"
+                              />
+                              <span class="chat-color-copy">
+                                <span class="chat-color-copy-label">气泡背景</span>
+                                <output
+                                  class="chat-color-value"
+                                  id="beautify-character-background-value"
+                                  for="beautify-character-background"
+                                >#FFFDF8</output>
+                              </span>
+                            </label>
+                            <label class="chat-color-control" for="beautify-character-text">
+                              <input
+                                class="chat-color-input"
+                                id="beautify-character-text"
+                                type="color"
+                                value="#262d31"
+                                aria-label="角色发送的文字颜色"
+                              />
+                              <span class="chat-color-copy">
+                                <span class="chat-color-copy-label">文字颜色</span>
+                                <output
+                                  class="chat-color-value"
+                                  id="beautify-character-text-value"
+                                  for="beautify-character-text"
+                                >#262D31</output>
+                              </span>
+                            </label>
+                          </div>
+                        </section>
+                      </div>
+
+                      <p class="chat-color-tip">
+                        点击圆形色盘选择颜色。预览和真实聊天气泡会立即变化，并自动保存在本机。
+                      </p>
                     </div>
                   </section>
                 </div>
@@ -2596,12 +2717,12 @@
     <script src="/js/sms-reply-service.js?v=20261128-02" defer></script>
     <script src="/js/sms-renderer.js?v=20261128-02" defer></script>
     <script src="/js/sms-app.js?v=20261128-02" defer></script>
-    <script src="/js/appearance-store.js?v=20261128-02" defer></script>
+    <script src="/js/appearance-store.js?v=20261202-10" defer></script>
     <script src="/js/backup.js?v=20261128-02" defer></script>
-    <script src="/bootstrap.js?v=20261202-01" defer></script>
+    <script src="/bootstrap.js?v=20261202-10" defer></script>
     <script src="/js/lock-password-store.js?v=20261128-02" defer></script>
     <script src="/js/lock-screen.js?v=20261128-02" defer></script>
-    <script src="/js/beautify.js?v=20261128-02" defer></script>
+    <script src="/js/beautify.js?v=20261202-10" defer></script>
     <script src="/js/chat-turn-model.js?v=20261128-02" defer></script>
     <script src="/js/chat-summary-mode.js?v=20261128-02" defer></script>
     <script src="/js/chat-mode-model.js?v=20261202-02" defer></script>

@@ -1394,6 +1394,10 @@ svg {
   background: rgba(252, 237, 234, 0.78);
 }
 
+#test-connection {
+  background: #8ab4c7;
+}
+
 .api-clear-button {
   display: flex;
   align-items: center;

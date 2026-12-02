@@ -7,6 +7,28 @@
     lock: "锁屏背景",
     chat: "聊天背景",
   };
+  const CHAT_COLOR_FIELDS = [
+    {
+      key: "selfBackground",
+      id: "beautify-self-background",
+      variable: "--chat-self-bubble-bg",
+    },
+    {
+      key: "selfText",
+      id: "beautify-self-text",
+      variable: "--chat-self-text-color",
+    },
+    {
+      key: "characterBackground",
+      id: "beautify-character-background",
+      variable: "--chat-character-bubble-bg",
+    },
+    {
+      key: "characterText",
+      id: "beautify-character-text",
+      variable: "--chat-character-text-color",
+    },
+  ];
   const BEAUTIFY_PAGES = {
     menu: {
       eyebrow: "APPEARANCE",
@@ -57,6 +79,9 @@
       backgrounds: {
         ...(value && value.backgrounds ? value.backgrounds : {}),
       },
+      chatColors: {
+        ...(value && value.chatColors ? value.chatColors : {}),
+      },
     });
   }
 
@@ -85,6 +110,10 @@
       "beautify-home-remove",
       "beautify-lock-remove",
       "beautify-chat-remove",
+      ...CHAT_COLOR_FIELDS.flatMap((field) => [
+        field.id,
+        `${field.id}-value`,
+      ]),
     ].forEach((id) => {
       elements[id] = byId(id);
     });
@@ -218,8 +247,22 @@
     }
   }
 
+  function applyChatColorSettings() {
+    if (!state.settings) return;
+    const root = document.documentElement;
+    CHAT_COLOR_FIELDS.forEach((field) => {
+      const color = state.settings.chatColors[field.key];
+      root.style.setProperty(field.variable, color);
+      if (elements[field.id]) elements[field.id].value = color;
+      if (elements[`${field.id}-value`]) {
+        elements[`${field.id}-value`].textContent = color.toUpperCase();
+      }
+    });
+  }
+
   function applyAllSettings() {
     applyFontSettings();
+    applyChatColorSettings();
     BACKGROUND_KEYS.forEach((key) => {
       applyBackgroundToPage(key);
       updateBackgroundPreview(key);
@@ -253,7 +296,7 @@
     state.saveChain = operation.catch(() => {});
     try {
       const saved = await operation;
-      notifySaved(action || "字号和本机外观设置已保存，刷新后会继续保留。");
+      notifySaved(action || "外观设置已保存到本机，刷新后会继续保留。");
       return saved;
     } catch (error) {
       reportFailure(error, "保存美化设置");
@@ -266,17 +309,17 @@
     window.clearTimeout(state.saveTimer);
     state.saveTimer = null;
     if (hadPendingTimer) {
-      await persistSettings("字号已保存，聊天和页面会继续使用新的文字大小。");
+      await persistSettings("外观设置已保存，聊天和页面会继续使用新的样式。");
       return;
     }
     await state.saveChain;
   }
 
-  function scheduleFontSave() {
+  function scheduleSettingsSave(successMessage) {
     window.clearTimeout(state.saveTimer);
-    setStatus("working", "正在预览", "字号已经实时生效，松手后会保存到本机。");
+    setStatus("working", "正在预览", "改动已经实时生效，完成后会自动保存到本机。");
     state.saveTimer = window.setTimeout(() => {
-      persistSettings("字号已保存，聊天和页面会继续使用新的文字大小。").catch(() => {});
+      persistSettings(successMessage).catch(() => {});
     }, 320);
   }
 
@@ -292,7 +335,16 @@
     }
     state.settings = cloneSettings(state.settings);
     applyFontSettings();
-    scheduleFontSave();
+    scheduleSettingsSave("字号已保存，聊天和页面会继续使用新的文字大小。");
+  }
+
+  function handleChatColorInput(key, event) {
+    if (!state.settings) return;
+    const color = String(event.currentTarget.value || "").trim();
+    state.settings.chatColors[key] = color;
+    state.settings = cloneSettings(state.settings);
+    applyChatColorSettings();
+    scheduleSettingsSave("聊天颜色已保存，线上和线下聊天气泡会继续使用新颜色。");
   }
 
   async function saveBackgroundBlob(key, blob) {
@@ -466,6 +518,14 @@
     });
     elements["beautify-chat-size"]?.addEventListener("change", () => {
       flushPendingSettings().catch(() => {});
+    });
+    CHAT_COLOR_FIELDS.forEach((field) => {
+      elements[field.id]?.addEventListener("input", (event) => {
+        handleChatColorInput(field.key, event);
+      });
+      elements[field.id]?.addEventListener("change", () => {
+        flushPendingSettings().catch(() => {});
+      });
     });
     bindNavigation();
   }

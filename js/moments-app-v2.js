@@ -377,7 +377,12 @@
       );
     if (photoGrid) article.append(photoGrid);
 
-    const interactions = createInteractionsPanel(post);
+    const stats = createMomentStats(post);
+    if (stats) article.append(stats);
+    const interactions =
+      post.authorType === root.PocketLabMomentsModel.AUTHOR_TYPE.USER
+        ? createInteractionsPanel(post)
+        : createCharacterThreadPanel(post);
     if (interactions) article.append(interactions);
     return article;
   }
@@ -492,6 +497,29 @@
     button.title = label;
   }
 
+  function createMomentStats(post) {
+    if (
+      post.authorType !==
+      root.PocketLabMomentsModel.AUTHOR_TYPE.USER
+    ) {
+      return null;
+    }
+    const stats = root.PocketLabMomentsModel.getMomentStats(post);
+    const panel = root.document.createElement("p");
+    panel.className = "moment-stats";
+
+    const replyCount = root.document.createElement("span");
+    replyCount.textContent = `${stats.replyCount} 条回复`;
+    const likeCount = root.document.createElement("span");
+    likeCount.textContent = `${stats.likeCount} 人点赞`;
+    const separator = root.document.createElement("span");
+    separator.className = "moment-stats-separator";
+    separator.setAttribute("aria-hidden", "true");
+    separator.textContent = "·";
+    panel.append(replyCount, separator, likeCount);
+    return panel;
+  }
+
   function createInteractionsPanel(post) {
     const interactions = Array.isArray(post.interactions)
       ? post.interactions
@@ -594,6 +622,31 @@
     });
 
     return panel;
+  }
+
+  function createCharacterThreadPanel(post) {
+    const interactions = (
+      Array.isArray(post.interactions) ? post.interactions : []
+    ).filter((interaction) =>
+      root.PocketLabMomentsModel.isCharacterAuthorThread(
+        post,
+        interaction,
+      ),
+    );
+    if (!interactions.length) return null;
+
+    const panel = root.document.createElement("section");
+    panel.className = "moment-character-thread";
+    panel.dataset.threadType = "character-moment";
+    panel.setAttribute(
+      "aria-label",
+      `${post.authorName || "角色"}的朋友圈回复`,
+    );
+    interactions.slice(0, 1).forEach((interaction) => {
+      const thread = state.replyUi?.createThread(post, interaction);
+      if (thread) panel.append(thread);
+    });
+    return panel.childElementCount ? panel : null;
   }
 
   function createInteractionKey(momentId, characterId) {

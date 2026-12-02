@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const model = require("../js/moments-model.js");
+const model = require("../js/moments-model-v6.js");
 
 function runTests() {
   assert.equal(
@@ -179,7 +179,43 @@ function runTests() {
     characterMoment.authorAvatarId,
     "avatar-character-author",
   );
-  assert.deepEqual(characterMoment.interactions, []);
+  assert.equal(characterMoment.interactions.length, 1);
+  assert.equal(
+    characterMoment.interactions[0].characterId,
+    "character-author",
+  );
+  assert.equal(
+    characterMoment.interactions[0].characterName,
+    "占位角色",
+  );
+  assert.equal(characterMoment.interactions[0].comment, "");
+  assert.equal(
+    characterMoment.interactions[0].status,
+    model.INTERACTION_STATUS.SENT,
+  );
+  assert.deepEqual(characterMoment.interactions[0].replies, []);
+
+  const legacyCharacterMoment = model.normalizeMoment({
+    id: "legacy-character-moment",
+    authorType: model.AUTHOR_TYPE.CHARACTER,
+    authorId: "legacy-character",
+    authorName: "旧角色",
+    content: "旧版角色动态没有作者线程",
+    imageIds: [],
+    createdAt: 5100,
+    updatedAt: 5200,
+    interactions: [],
+  });
+  assert.equal(legacyCharacterMoment.interactions.length, 1);
+  assert.equal(
+    legacyCharacterMoment.interactions[0].characterId,
+    "legacy-character",
+  );
+  assert.equal(legacyCharacterMoment.interactions[0].comment, "");
+  assert.equal(
+    legacyCharacterMoment.interactions[0].createdAt,
+    legacyCharacterMoment.createdAt,
+  );
 
   const batchData = model.addMoments(normalized, [
     characterMoment,
@@ -265,6 +301,18 @@ function runTests() {
   assert.equal(sentInteraction.liked, true);
   assert.equal(sentInteraction.comment, "这条动态很有意思。");
   assert.equal(sentInteraction.updatedAt, 130);
+  assert.deepEqual(
+    model.getMomentStats(
+      model.getMoment(interactionData, "moment-interactions"),
+    ),
+    { replyCount: 1, likeCount: 1 },
+    "The user's own Moment must keep its reply and like counts.",
+  );
+  assert.deepEqual(
+    model.getMomentStats(characterMoment),
+    { replyCount: 0, likeCount: 0 },
+    "Character-authored Moments must not expose reply or like counts.",
+  );
 
   const interrupted = model.recoverInterruptedInteractions(
     model.updateInteraction(

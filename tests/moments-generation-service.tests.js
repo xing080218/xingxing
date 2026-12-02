@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const model = require("../js/moments-model.js");
+const model = require("../js/moments-model-v6.js");
 const serviceFactory = require("../js/moments-generation-service.js");
 
 function createCharacters(count = 4) {
@@ -186,7 +186,9 @@ async function testBatchGenerationIsIsolatedAndPartialFailure() {
     assert.ok(moment.authorId);
     assert.ok(moment.authorName);
     assert.ok(moment.authorAvatarId);
-    assert.equal(moment.interactions.length, 0);
+    assert.equal(moment.interactions.length, 1);
+    assert.equal(moment.interactions[0].characterId, moment.authorId);
+    assert.equal(moment.interactions[0].comment, "");
   });
   assert.equal(fixture.changes.length, 1);
   assert.equal(

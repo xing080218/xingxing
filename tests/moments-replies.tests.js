@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const model = require("../js/moments-model.js");
+const model = require("../js/moments-model-v6.js");
 
 const root = path.resolve(__dirname, "..");
 const storeSource = fs.readFileSync(
@@ -230,6 +230,82 @@ function testReplyAppendAndErrors() {
   );
 }
 
+function testCharacterMomentReply() {
+  const character = {
+    id: "character-author-reply",
+    name: "角色作者",
+    avatarId: "",
+  };
+  const characterMoment = model.createCharacterMoment(
+    "角色发布了一条动态。",
+    character,
+    {
+      id: "moment-character-reply",
+      now: 300,
+    },
+  );
+  const data = model.normalizeMomentData({
+    moments: [characterMoment],
+  });
+  const first = model.appendUserReply(
+    data,
+    characterMoment.id,
+    character.id,
+    "角色朋友圈下的第一条留言。",
+    {
+      id: "character-user-reply",
+      characterReplyId: "character-author-placeholder",
+      now: 310,
+    },
+  );
+  const thread = model.findThread(
+    first.data,
+    characterMoment.id,
+    character.id,
+  );
+  assert.equal(
+    model.isCharacterAuthorThread(thread.moment, thread.interaction),
+    true,
+  );
+  assert.equal(thread.interaction.comment, "");
+  assert.equal(thread.interaction.replies.length, 2);
+  assert.equal(
+    thread.interaction.replies[0].content,
+    "角色朋友圈下的第一条留言。",
+  );
+  assert.equal(
+    thread.interaction.replies[1].status,
+    model.REPLY_STATUS.PENDING,
+  );
+
+  const sent = model.updateCharacterReply(
+    first.data,
+    characterMoment.id,
+    character.id,
+    "character-user-reply",
+    {
+      content: "角色针对这条留言作出了回应。",
+      status: model.REPLY_STATUS.SENT,
+      error: null,
+    },
+    320,
+  );
+  const sentThread = model.findThread(
+    sent,
+    characterMoment.id,
+    character.id,
+  );
+  assert.equal(
+    sentThread.interaction.replies[1].content,
+    "角色针对这条留言作出了回应。",
+  );
+  assert.deepEqual(
+    model.getMomentStats(sentThread.moment),
+    { replyCount: 0, likeCount: 0 },
+    "Character Moments must still hide reply and like counts.",
+  );
+}
+
 async function testStorePersistenceAndQueue() {
   const storage = createMemoryStorage({
     [model.APP_DATA_ID]: createLegacyData(),
@@ -276,6 +352,53 @@ async function testStorePersistenceAndQueue() {
         reply.replyToId &&
         !reply.content,
     ),
+  );
+}
+
+async function testCharacterMomentPersistence() {
+  const character = {
+    id: "character-persisted-author",
+    name: "持久化角色",
+  };
+  const moment = model.createCharacterMoment(
+    "这条角色动态要刷新后继续保留回复。",
+    character,
+    {
+      id: "moment-persisted-character",
+      now: 400,
+    },
+  );
+  const storage = createMemoryStorage({
+    [model.APP_DATA_ID]: model.normalizeMomentData({
+      moments: [moment],
+    }),
+  });
+  const store = createStore(storage);
+  await store.appendUserReply(
+    moment.id,
+    character.id,
+    "刷新后还要看见我。",
+  );
+  await store.waitForIdle();
+
+  const reloaded = await createStore(storage).load();
+  const thread = model.findThread(
+    reloaded,
+    moment.id,
+    character.id,
+  );
+  assert.equal(thread.interaction.comment, "");
+  assert.deepEqual(
+    thread.interaction.replies
+      .filter((reply) => reply.author === model.REPLY_AUTHOR.USER)
+      .map((reply) => reply.content),
+    ["刷新后还要看见我。"],
+  );
+  assert.equal(
+    thread.interaction.replies.filter(
+      (reply) => reply.author === model.REPLY_AUTHOR.CHARACTER,
+    ).length,
+    1,
   );
 }
 
@@ -380,8 +503,10 @@ function testCharacterReplyUpdatesAndRecovery() {
 async function runTests() {
   testModelMigrationAndValidation();
   testReplyAppendAndErrors();
+  testCharacterMomentReply();
   testCharacterReplyUpdatesAndRecovery();
   await testStorePersistenceAndQueue();
+  await testCharacterMomentPersistence();
   console.log("Moments reply tests passed.");
 }
 

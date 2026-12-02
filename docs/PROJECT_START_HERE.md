@@ -214,17 +214,17 @@
 - `js/chat-stream-reveal.js`：把主聊流式 speech 按稳定节奏排入待显示气泡，标签内容不进入界面。
 - `js/chat-list-model.js`：人物列表的最新消息选择、单行预览、相对时间和按最近聊天排序。
 - `js/conversation-tabs.js`：对话 App 底部“对话 / 朋友圈”分组、键盘切换、标题与入口显隐。
-- `js/moments-model.js`：朋友圈文字、照片和角色评论回复校验，Unicode 字数、图片编号规范化、排序和 `moments.v1` 数据迁移。
+- `js/moments-model-v6.js`：朋友圈文字、照片和角色评论回复校验，Unicode 字数、图片编号规范化、排序和 `moments.v1` 数据迁移。
 - `js/moments-store.js`：通过 IndexedDB `appData` 稳定编号串行读取、发布、回复保存、照片 Blob 写入和等待写入。
 - `js/moments-photo-ui.js`：朋友圈照片选择、压缩预览、移除、懒加载、响应式网格和丢失占位。
 - `js/moments-reaction-client.js`：角色朋友圈点赞评论的请求组装、照片数量上下文、响应解析和互动失败原因。
 - `js/moments-reaction-service.js`：遍历现有角色、限制互动并发、部分失败隔离、中断恢复和单角色重试编排。
-- `js/moments-thread-client.js`：组装朋友圈评论线程的角色回复请求，复用模型配置、角色人设、世界书、本人资料、最近聊天和记忆，并清理纯文本输出。
+- `js/moments-thread-client-v2.js`：组装朋友圈评论线程的角色回复请求，复用模型配置、角色人设、世界书、本人资料、最近聊天和记忆，并清理纯文本输出。
 - `js/moments-thread-service.js`：按动态、角色和用户回复去重生成角色回复，处理成功写入、失败保存、单项重试和刷新中断恢复。
-- `js/moments-reply-ui.js`：角色评论下的用户回复线程、草稿、提交防重复和保存失败提示。
-- `js/moments-app.js`：朋友圈列表、发布弹窗、角色点赞评论、用户回复展示、失败重试和页面交互。
+- `js/moments-reply-ui-v2.js`：角色评论下的用户回复线程、草稿、提交防重复和保存失败提示。
+- `js/moments-app-v2.js`：朋友圈列表、发布弹窗、角色点赞评论、用户回复展示、失败重试和页面交互。
 - `conversation-tabs.css`：对话 App 底部分组栏与分组入口的响应式样式。
-- `moments.css`：朋友圈列表、发布弹窗、角色评论回复线程、空状态和错误状态样式。
+- `moments-v2.css`：朋友圈列表、发布弹窗、角色评论回复线程、空状态和错误状态样式。
 - `app.js`：页面状态与交互编排、聊天生成流程和连接测试，是已知的超长混合文件。
 - `server.js`：本机网页入口、静态文件服务和 API 转发。
 - `server.ps1`：PowerShell 版本机 API 转发入口。
@@ -266,7 +266,7 @@
 - 美化设置保存在 `appData` 的 `beautify.settings.v1`；全局背景、锁屏背景、聊天背景分别只引用 `beautify-home-wallpaper`、`beautify-lock-wallpaper`、`beautify-chat-wallpaper` 三个 Blob 图片 ID，不把图片内容写入设置记录。
 - 主屏幕与 Dock 排列保存在 `appData` 的 `home-screen.layout.v1`。版本 4 使用固定四列的 `homeSlots` 稀疏数组保存主屏幕位置，`null` 代表空位，并用 `dockOrder` 保存 Dock；主屏幕固定 16 格，不能增减或滚动。旧版 12 格、20 格布局、`order`、`homeOrder` 与 `dockOrder` 自动迁移：前 16 格保留原位置，旧第五排等超出范围的 App 依原顺序补进第一个空位，忽略未知和重复编号。
 - 双向短信和道歉短信保存在 `appData` 的 `sms.v1`，记录保存稳定 `id`、`characterId`、`role`、`kind`、`replyToId`、内容、时间、状态、错误和已读时间，不复制角色或世界书正文。
-- 朋友圈保存在 `appData` 的 `moments.v1`，当前数据版本为 `5`；每条动态保存稳定 `id`、正文、`imageIds`、时间与 `interactions`，照片 Blob 只保存在 `images` 并由稳定编号引用。每个角色互动保存稳定 `characterId`、生成时的角色名、点赞状态、评论、用户回复、角色回复、`pending/sent/failed` 状态、错误、创建时间和更新时间，同一动态同一角色最多一条互动。角色回复通过 `replyToId` 关联用户回复并保存自己的状态和错误；旧版动态迁移时补齐空图片编号、互动和回复数组。
+- 朋友圈保存在 `appData` 的 `moments.v1`，当前数据版本为 `6`；每条动态保存稳定 `id`、作者类型、作者稳定编号、正文、`imageIds`、时间与 `interactions`，照片 Blob 只保存在 `images` 并由稳定编号引用。每个角色互动保存稳定 `characterId`、生成时的角色名、点赞状态、评论、用户回复、角色回复、`pending/sent/failed` 状态、错误、创建时间和更新时间，同一动态同一角色最多一条互动。角色回复通过 `replyToId` 关联用户回复并保存自己的状态和错误；旧版动态迁移时补齐作者字段、空图片编号、互动和回复数组，并为角色动态创建作者回复线程。
 - 朋友圈最多保存 `9` 张照片，发布前按最长边 `1800px`、质量 `0.84` 压缩为图片 Blob；纯照片动态可以没有正文。照片缺失或读取失败时显示占位，不删除动态；发布保存失败时必须保留已输入文字和照片预览，并清理本次未关联的图片 Blob。
 - 普通短信中，用户记录使用 `role=user`、`kind=message`，角色记录使用 `role=assistant`、`kind=message` 并通过 `replyToId` 关联用户短信；旧记录没有角色字段时按角色道歉短信兼容。
 - 同一 `blockEventId` 最多生成一条道歉短信；角色改为拉黑时才产生新事件，重复保存拉黑不得重复生成。任一类角色短信失败重试都只更新原记录。加载时遗留的 `sending` 记录统一恢复为 `failed`，保留给用户手动重试。
@@ -344,6 +344,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\provider-timeout
 ### 页面白屏与缓存
 
 - 修改网页脚本、样式或入口后更新版本号，并确认 HTML 引用了新版本。
+- 若 HTML 已是新版本、Vercel 静态资源却仍以同一路径返回 `HIT` 和旧 ETag，仅改查询版本号无效；应把实际资源移到新的版本化文件名，并同步更新入口、测试和本文档，不保留重复副本。
 - 白屏排查先看纯文字检查页和健康接口，再查主页面脚本错误。
 - 服务端静态资源使用 `no-store`，避免电脑或手机继续加载旧文件。
 
@@ -396,6 +397,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\provider-timeout
 - 每个现有角色独立生成一次互动，请求只携带该角色自己的世界书、所选本人资料、最近聊天和“动态包含 N 张照片”的数量；不得发送照片 Blob、图片编号或 Base64。同一动态与同一角色按稳定编号去重，部分失败不能覆盖其他角色的成功结果。
 - 互动成功后保存点赞、评论和 `sent` 状态；失败后保存真实原因、下一步检查和 `failed` 状态，并在该角色互动区域提供单项重试。刷新时遗留的 `pending` 改为可重试失败，不允许永久卡在生成中。
 - 每条角色评论下可以保存用户回复；用户回复先写入本机 `moments.v1`，保存成功后为这条用户回复创建角色回复占位，并异步请求模型生成一条纯文本回复。单条回复最多 `600` 个 Unicode 字符，内容用 `textContent` 渲染，保存期间禁止重复提交，失败时保留草稿并显示原因与下一步检查。
+- 角色本人发布的朋友圈也支持用户直接留言，并由该动态作者角色回复；作者回复复用评论回复的保存、防重复、失败重试和刷新恢复流程。角色动态只显示作者回复线程，不显示点赞、回复数量，也不让其他角色自动生成互动。
 - 朋友圈角色回复只使用当前角色自己的世界书、本人资料、记忆和最近聊天；请求可携带动态照片数量，但不得发送照片 Blob、图片编号或 Base64。请求按 `momentId + characterId + userReplyId` 去重，成功写入 `sent`，失败写入 `failed` 并保留原因；刷新时遗留的 `pending` 必须恢复为可重试失败，已发送回复不得重复请求。
 - 备份导出和导入前必须等待朋友圈写入队列、角色互动队列、评论线程回复队列和用户回复保存队列全部空闲，避免刚发布的动态、评论、用户回复或角色回复被漏掉。
 

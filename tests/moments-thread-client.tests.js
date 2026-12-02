@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const client = require("../js/moments-thread-client.js");
+const client = require("../js/moments-thread-client-v2.js");
 
 const CHARACTER_ID = "character-thread-test";
 const MOMENT_ID = "moment-thread-test";
@@ -222,9 +222,38 @@ async function testGenerateReplyUsesPlainTextEndpoint() {
   }
 }
 
+function testCharacterMomentPrompt() {
+  const characterMoment = {
+    ...createMoment(),
+    authorType: "character",
+    authorId: CHARACTER_ID,
+    authorName: "林星",
+  };
+  const authorThread = {
+    ...createInteraction(),
+    comment: "",
+  };
+  const userReply = authorThread.replies[0];
+  const body = client.buildRequestBody(
+    buildOptions({
+      moment: characterMoment,
+      interaction: authorThread,
+      userReply,
+    }),
+  );
+  const prompt = body.messages.at(-1)?.content || "";
+
+  assert.match(prompt, /你发布的一条朋友圈/u);
+  assert.match(prompt, /今天的风很舒服。/u);
+  assert.match(prompt, /那我们下次一起去吧。/u);
+  assert.match(prompt, /只输出一条纯文本回复/u);
+  assert.doesNotMatch(prompt, /你在评论区的原评论/u);
+}
+
 async function runTests() {
   testPlainTextParsingAndPromptSafety();
   testRequestValidationAndResponseGeneration();
+  testCharacterMomentPrompt();
   await testGenerateReplyUsesPlainTextEndpoint();
   console.log("Moments thread client tests passed.");
 }

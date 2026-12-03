@@ -15,6 +15,9 @@
       "maxDuration": 60,
       "includeFiles": "prompts/**"
     },
+    "api/models.js": {
+      "maxDuration": 30
+    },
     "api/memory.js": {
       "maxDuration": 60
     },

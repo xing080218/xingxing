@@ -34,6 +34,15 @@ assert.ok(
   fs.existsSync(path.join(root, "api/offline-heart.js")),
   "The offline heart endpoint must be deployed.",
 );
+assert.ok(
+  fs.existsSync(path.join(root, "api/models.js")),
+  "The model list endpoint must be deployed.",
+);
+assert.equal(
+  config.functions["api/models.js"].maxDuration,
+  30,
+  "The model list endpoint must allow provider requests up to 30 seconds.",
+);
 assert.equal(
   config.functions["api/offline-heart.js"].maxDuration,
   60,

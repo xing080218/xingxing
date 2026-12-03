@@ -16,7 +16,7 @@ function readDefaultMemorySlot() {
 
 function runTests() {
   assert.deepEqual(model.DEFAULT_HOME_ORDER.slice(-2), ["settings", "memory"]);
-  assert.equal(readDefaultMemorySlot(), 5);
+  assert.equal(readDefaultMemorySlot(), 4);
 
   assert.match(
     html,
@@ -36,7 +36,7 @@ function runTests() {
       "sms",
       "world-books",
       "settings",
-      null,
+      "memory",
       null,
       null,
       null,
@@ -53,8 +53,10 @@ function runTests() {
   assert.equal(
     legacyLayout.homeSlots[5],
     "memory",
-    "An existing saved layout must receive the new memory app without moving it.",
+    "Removing the guide app must not move an existing memory entry.",
   );
+  assert.equal(legacyLayout.homeSlots[0], null);
+  assert.equal(legacyLayout.homeSlots.includes("guide"), false);
 
   console.log("Home-screen memory entry tests passed.");
 }

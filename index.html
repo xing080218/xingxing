@@ -399,17 +399,6 @@
                 <div class="app-grid" id="home-app-grid">
                   <button
                     class="app-icon-button home-app-tile"
-                    id="open-guide-app"
-                    type="button"
-                    data-home-app-id="guide"
-                  >
-                    <span class="app-icon app-guide">
-                      <span data-icon="book-open"></span>
-                    </span>
-                    <span>使用说明</span>
-                  </button>
-                  <button
-                    class="app-icon-button home-app-tile"
                     id="open-chat-app"
                     type="button"
                     data-home-app-id="chat"
@@ -835,6 +824,26 @@
                         </section>
                       </div>
                     </div>
+
+                    <button
+                      class="settings-section"
+                      id="settings-guide-section"
+                      type="button"
+                      aria-controls="guide-view"
+                    >
+                      <span class="settings-section-summary">
+                        <span class="settings-section-icon" aria-hidden="true">
+                          <span data-icon="book-open"></span>
+                        </span>
+                        <span class="settings-section-copy">
+                          <span class="settings-section-title">使用说明</span>
+                          <span class="settings-section-subtitle">API 配置与连接检查步骤</span>
+                        </span>
+                        <span class="settings-section-chevron" aria-hidden="true">
+                          <span data-icon="chevron-right"></span>
+                        </span>
+                      </span>
+                    </button>
                   </div>
                 </div>
               </section>
@@ -2067,7 +2076,7 @@
 
               <section class="view guide-view" id="guide-view" aria-label="使用说明">
                 <header class="app-header">
-                  <button class="back-button" id="guide-back" type="button" aria-label="返回主屏幕">
+                  <button class="back-button" id="guide-back" type="button" aria-label="返回设置">
                     <span data-icon="chevron-left"></span>
                   </button>
                   <div>
@@ -2746,7 +2755,7 @@
     <script src="/js/memory-store.js?v=20261202-12" defer></script>
     <script src="/js/memory-api.js?v=20261202-12" defer></script>
     <script src="/js/chat-memory-service.js?v=20261203-01" defer></script>
-    <script src="/js/home-screen-model.js?v=20261129-03" defer></script>
+    <script src="/js/home-screen-model.js?v=20261203-01" defer></script>
     <script src="/js/home-screen-store.js?v=20261128-02" defer></script>
     <script src="/js/home-screen-app.js?v=20261128-02" defer></script>
     <script src="/js/self-profile-avatar.js?v=20261128-02" defer></script>
@@ -2792,7 +2801,7 @@
     <link rel="stylesheet" href="/chat-history-search.css?v=20261201-07" />
     <link rel="stylesheet" href="/chat-message-actions.css?v=20261202-06" />
     <script src="/js/chat-message-actions.js?v=20261202-06" defer></script>
-    <script src="/app.js?v=20261202-12" defer></script>
+    <script src="/app.js?v=20261203-01" defer></script>
     <noscript>
       <div class="bootstrap-status bootstrap-status-error">
         <strong>浏览器没有启用 JavaScript</strong>

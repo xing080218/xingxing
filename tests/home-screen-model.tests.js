@@ -43,7 +43,6 @@ function runTests() {
   assert.deepEqual(defaultLayout, {
     version: 4,
     homeSlots: withEmptySlots([
-      "guide",
       "chat",
       "sms",
       "world-books",
@@ -82,10 +81,17 @@ function runTests() {
     "sms",
     "Apps that already fit inside the first 16 slots must keep their position.",
   );
+  assert.equal(twelveSlotLayout.homeSlots[0], "memory");
+  assert.equal(
+    twelveSlotLayout.homeSlots.includes("guide"),
+    false,
+    "The removed home-screen guide entry must be filtered from old layouts.",
+  );
   assertAllAppsOnce(twelveSlotLayout);
 
   const rowFiveAppIds = [
     ...model.DEFAULT_APP_IDS,
+    "guide",
     "extra-app",
   ];
   const rowFiveLayout = model.normalizeLayout(
@@ -169,35 +175,34 @@ function runTests() {
   );
 
   assert.deepEqual(
-    model.moveAppToHomeSlot(defaultLayout, "guide", 8),
+    model.moveAppToHomeSlot(defaultLayout, "memory", 8),
     {
       version: 4,
       homeSlots: withEmptySlots([
-        null,
         "chat",
         "sms",
         "world-books",
         "settings",
+        null,
+        null,
+        null,
+        null,
         "memory",
-        null,
-        null,
-        "guide",
       ]),
       dockOrder: ["self-profile"],
     },
   );
 
   assert.deepEqual(
-    model.moveAppToHomeSlot(defaultLayout, "guide", 2),
+    model.moveAppToHomeSlot(defaultLayout, "memory", 2),
     {
       version: 4,
       homeSlots: withEmptySlots([
-        "sms",
         "chat",
-        "guide",
-        "world-books",
-        "settings",
+        "sms",
         "memory",
+        "settings",
+        "world-books",
       ]),
       dockOrder: ["self-profile"],
     },
@@ -208,7 +213,6 @@ function runTests() {
     {
       version: 4,
       homeSlots: withEmptySlots([
-        "guide",
         "chat",
         "sms",
         "world-books",
@@ -224,12 +228,12 @@ function runTests() {
     {
       version: 4,
       homeSlots: withEmptySlots([
-        "guide",
         "chat",
         "sms",
         "world-books",
         "settings",
         "memory",
+        null,
         null,
         null,
         "self-profile",
@@ -244,23 +248,22 @@ function runTests() {
       version: 4,
       homeSlots: withEmptySlots([
         "self-profile",
-        "chat",
         "sms",
         "world-books",
         "settings",
         "memory",
       ]),
-      dockOrder: ["guide"],
+      dockOrder: ["chat"],
     },
   );
 
   const fullDockLayout = model.normalizeLayout({
     version: 3,
-    homeSlots: withEmptySlots(["guide"]),
+    homeSlots: withEmptySlots(["memory"]),
     dockOrder: ["self-profile", "settings", "chat", "world-books"],
   });
   assert.deepEqual(
-    model.moveAppToDock(fullDockLayout, "guide"),
+    model.moveAppToDock(fullDockLayout, "sms"),
     fullDockLayout,
   );
   assertAllAppsOnce(fullDockLayout);
@@ -278,7 +281,6 @@ function runTests() {
       homeSlots: withEmptySlots([
         "chat",
         "settings",
-        "guide",
         "sms",
         "world-books",
         "memory",
@@ -301,7 +303,6 @@ function runTests() {
       homeSlots: withEmptySlots([
         "chat",
         "world-books",
-        "guide",
         "sms",
         "memory",
       ]),
@@ -322,11 +323,10 @@ function runTests() {
       version: 4,
       homeSlots: withEmptySlots([
         "chat",
-        "guide",
         "sms",
         "world-books",
-        "settings",
         "memory",
+        "settings",
       ]),
       dockOrder: ["self-profile"],
     },
@@ -349,7 +349,7 @@ function runTests() {
     ),
     {
       version: 4,
-      homeSlots: withEmptySlots(["guide", "sms", "memory"]),
+      homeSlots: withEmptySlots(["sms", "memory"]),
       dockOrder: ["self-profile", "settings", "chat", "world-books"],
     },
   );
@@ -361,13 +361,12 @@ function runTests() {
   );
 
   assert.deepEqual(
-    model.moveHomeAppByOffset(defaultLayout, "chat", -1),
+    model.moveHomeAppByOffset(defaultLayout, "chat", 1),
     {
       version: 4,
       homeSlots: withEmptySlots([
-        "chat",
-        "guide",
         "sms",
+        "chat",
         "world-books",
         "settings",
         "memory",

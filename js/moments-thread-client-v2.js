@@ -20,6 +20,10 @@
   function normalizeConfig(value) {
     const source = value && typeof value === "object" ? value : {};
     return {
+      apiProvider:
+        String(source.apiProvider || source.api_provider || "openai")
+          .trim()
+          .toLowerCase() || "openai",
       apiUrl: String(source.apiUrl || "").trim(),
       apiKey: String(source.apiKey || "").trim(),
       modelName: String(source.modelName || "").trim(),
@@ -214,6 +218,7 @@
     }
 
     const body = {
+      apiProvider: normalizedConfig.apiProvider,
       apiUrl: normalizedConfig.apiUrl,
       apiKey: normalizedConfig.apiKey,
       modelName: normalizedConfig.modelName,

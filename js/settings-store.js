@@ -9,8 +9,16 @@
     min: 1,
     max: 1000,
   });
+  const apiProviders = Object.freeze([
+    "openai",
+    "gemini-oai",
+    "gemini",
+    "claude",
+  ]);
+  const defaultApiProvider = "openai";
 
   const keys = Object.freeze({
+    apiProvider: "pocket-lab-api-provider",
     apiUrl: "pocket-lab-api-url",
     modelName: "pocket-lab-model-name",
     apiKey: "pocket-lab-api-key",
@@ -34,11 +42,17 @@
   });
 
   const apiStorageKeys = Object.freeze([
+    keys.apiProvider,
     keys.apiUrl,
     keys.modelName,
     keys.apiKey,
     keys.connected,
   ]);
+
+  function normalizeApiProvider(value) {
+    const provider = String(value || "").trim().toLowerCase();
+    return apiProviders.includes(provider) ? provider : defaultApiProvider;
+  }
 
   function resolveStorage(name) {
     try {
@@ -283,8 +297,11 @@
   window.PocketLabSettings = {
     keys,
     legacyKeys,
+    apiProviders,
+    defaultApiProvider,
     defaultMemoryThresholds,
     memoryThresholdBounds,
+    normalizeApiProvider,
 
     readApiSettings() {
       const localResult = resolveStorage("localStorage");
@@ -294,6 +311,7 @@
         migration.values ||
         readApiValues(localResult, sessionResult);
       return {
+        apiProvider: normalizeApiProvider(values[keys.apiProvider]),
         apiUrl: values[keys.apiUrl] || "",
         modelName: values[keys.modelName] || "",
         apiKey: values[keys.apiKey] || "",
@@ -330,6 +348,11 @@
       }
 
       const writeError = applyStorageChanges([
+        {
+          storage: localResult.storage,
+          key: keys.apiProvider,
+          value: normalizeApiProvider(source.apiProvider),
+        },
         {
           storage: localResult.storage,
           key: keys.apiUrl,

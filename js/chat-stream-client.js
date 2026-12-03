@@ -81,6 +81,7 @@
     if (options.payload) return options.payload;
 
     const config = options.config || options.provider || options.apiConfig || options.modelConfig || {
+      apiProvider: firstValue(options.apiProvider, options.api_provider),
       apiKey: options.apiKey,
       baseUrl: firstValue(options.baseUrl, options.apiBaseUrl, options.apiBase, options.apiUrl),
       model: firstValue(options.model, options.modelName),

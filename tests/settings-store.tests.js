@@ -73,6 +73,7 @@ function runTests() {
   const apiUrl = "https://api.example.com/v1";
   const modelName = "example-model";
   const apiKeys = [
+    "pocket-lab-api-provider",
     "pocket-lab-api-url",
     "pocket-lab-model-name",
     "pocket-lab-api-key",
@@ -82,6 +83,7 @@ function runTests() {
   function readValues(settings) {
     const value = settings.readApiSettings();
     return {
+      apiProvider: String(value.apiProvider || ""),
       apiUrl: String(value.apiUrl || ""),
       modelName: String(value.modelName || ""),
       apiKey: String(value.apiKey || ""),
@@ -104,19 +106,24 @@ function runTests() {
     }
   }
 
-  // A normal save survives a new browser session and restores the key/status.
+  // A normal save survives a new browser session and restores every field.
   {
     const localStorage = createStorage();
     const sessionStorage = createStorage();
     const settings = loadSettings(localStorage, sessionStorage);
 
     const saveError = settings.saveApiSettings({
+      apiProvider: "gemini",
       apiUrl,
       modelName,
       apiKey: placeholderKey,
     });
 
     assert.equal(saveError, null);
+    assert.equal(
+      localStorage.getItem("pocket-lab-api-provider"),
+      "gemini",
+    );
     assert.equal(localStorage.getItem("pocket-lab-api-url"), apiUrl);
     assert.equal(localStorage.getItem("pocket-lab-model-name"), modelName);
     assert.equal(localStorage.getItem("pocket-lab-api-key"), placeholderKey);
@@ -127,6 +134,7 @@ function runTests() {
 
     const reopenedSettings = loadSettings(localStorage, createStorage());
     assert.deepEqual(readValues(reopenedSettings), {
+      apiProvider: "gemini",
       apiUrl,
       modelName,
       apiKey: placeholderKey,
@@ -146,6 +154,7 @@ function runTests() {
     const settings = loadSettings(localStorage, sessionStorage);
 
     assert.deepEqual(readValues(settings), {
+      apiProvider: "openai",
       apiUrl,
       modelName,
       apiKey: placeholderKey,
@@ -163,6 +172,7 @@ function runTests() {
   // Clearing removes current and legacy copies from both storage areas.
   {
     const localStorage = createStorage({
+      "pocket-lab-api-provider": "claude",
       "pocket-lab-api-url": apiUrl,
       "pocket-lab-model-name": modelName,
       "pocket-lab-api-key": placeholderKey,
@@ -177,6 +187,32 @@ function runTests() {
     assert.equal(settings.clearApiSettings(), null);
     assertApiKeysEmpty(localStorage, "clear local settings");
     assertApiKeysEmpty(sessionStorage, "clear legacy settings");
+  }
+
+  // Missing or unsupported providers safely fall back to OpenAI.
+  {
+    for (const storedProvider of [null, "unsupported-provider"]) {
+      const values = {
+        "pocket-lab-api-url": apiUrl,
+        "pocket-lab-model-name": modelName,
+        "pocket-lab-api-key": placeholderKey,
+      };
+      if (storedProvider !== null) {
+        values["pocket-lab-api-provider"] = storedProvider;
+      }
+      const settings = loadSettings(
+        createStorage(values),
+        createStorage(),
+      );
+
+      assert.deepEqual(readValues(settings), {
+        apiProvider: "openai",
+        apiUrl,
+        modelName,
+        apiKey: placeholderKey,
+        connected: false,
+      });
+    }
   }
 
   // If local storage rejects the first write, legacy credentials stay intact.
@@ -204,6 +240,7 @@ function runTests() {
   // A partial local write rolls every previously written value back.
   {
     const localValues = {
+      "pocket-lab-api-provider": "claude",
       "pocket-lab-api-url": "https://old.example.com/v1",
       "pocket-lab-model-name": "old-model",
       "pocket-lab-api-key": "old-your-api-key",
@@ -244,6 +281,7 @@ function runTests() {
     localStorage.failNextSet("pocket-lab-api-key");
 
     assert.deepEqual(readValues(settings), {
+      apiProvider: "openai",
       apiUrl,
       modelName,
       apiKey: placeholderKey,

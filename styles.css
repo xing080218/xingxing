@@ -212,6 +212,7 @@ body {
 
 button,
 input,
+select,
 textarea {
   font: inherit;
 }
@@ -222,12 +223,14 @@ button {
 
 button,
 input,
+select,
 label {
   -webkit-tap-highlight-color: transparent;
 }
 
 button:focus-visible,
 input:focus-visible,
+select:focus-visible,
 textarea:focus-visible {
   outline: 3px solid rgba(28, 87, 117, 0.28);
   outline-offset: 2px;
@@ -1196,7 +1199,8 @@ svg {
   color: var(--jade);
 }
 
-.field input {
+.field input,
+.field select {
   width: 100%;
   max-width: 100%;
   height: 48px;
@@ -1213,21 +1217,29 @@ svg {
     box-shadow 150ms ease;
 }
 
+.field select {
+  padding-right: 38px;
+  cursor: pointer;
+}
+
 .field input::placeholder {
   color: #aaa398;
 }
 
-.field input:hover {
+.field input:hover,
+.field select:hover {
   border-color: #a9a191;
 }
 
-.field input:focus {
+.field input:focus,
+.field select:focus {
   border-color: var(--jade);
   outline: 0;
   box-shadow: 0 0 0 3px rgba(28, 87, 117, 0.12);
 }
 
-.field.has-error input {
+.field.has-error input,
+.field.has-error select {
   border-color: var(--danger);
 }
 
@@ -1287,6 +1299,240 @@ svg {
 .field-action svg {
   width: 18px;
   height: 18px;
+}
+
+.model-picker-field {
+  position: relative;
+}
+
+.model-field-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.model-field-heading .field-label {
+  min-width: 0;
+  margin: 0;
+}
+
+.model-refresh-button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid rgba(61, 105, 125, 0.24);
+  border-radius: 9px;
+  color: #31505f;
+  background: rgba(231, 243, 247, 0.94);
+  font-family: inherit;
+  font-size: 9px;
+  font-weight: 750;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease,
+    transform 150ms ease;
+}
+
+.model-refresh-button:hover {
+  border-color: rgba(61, 105, 125, 0.4);
+  background: #dcecf2;
+}
+
+.model-refresh-button:active {
+  transform: translateY(1px);
+}
+
+.model-refresh-button:disabled {
+  opacity: 0.62;
+  cursor: wait;
+  transform: none;
+}
+
+.model-refresh-icon {
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+}
+
+.model-refresh-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.model-refresh-spinner {
+  display: none;
+  width: 13px;
+  height: 13px;
+  border: 2px solid rgba(49, 80, 95, 0.24);
+  border-top-color: #31505f;
+  border-radius: 50%;
+  animation: spin 700ms linear infinite;
+}
+
+.model-refresh-button.is-loading .model-refresh-icon {
+  display: none;
+}
+
+.model-refresh-button.is-loading .model-refresh-spinner {
+  display: block;
+}
+
+.model-combobox {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+#model-name {
+  padding-right: 38px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0)),
+    var(--paper-strong);
+}
+
+.model-combobox::after {
+  position: absolute;
+  top: 50%;
+  right: 15px;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid #6d7d84;
+  border-bottom: 1.5px solid #6d7d84;
+  content: "";
+  pointer-events: none;
+  transform: translateY(-68%) rotate(45deg);
+}
+
+.model-combobox:has(#model-name[aria-expanded="true"])::after {
+  transform: translateY(-30%) rotate(225deg);
+}
+
+.model-list-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  z-index: 40;
+  overflow: hidden;
+  border: 1px solid rgba(79, 118, 136, 0.3);
+  border-radius: 12px;
+  background: rgba(249, 252, 253, 0.98);
+  box-shadow:
+    0 18px 38px rgba(35, 66, 79, 0.2),
+    0 3px 10px rgba(35, 66, 79, 0.1);
+  backdrop-filter: blur(18px);
+}
+
+.model-list-status {
+  padding: 9px 11px;
+  border-bottom: 1px solid rgba(79, 118, 136, 0.14);
+  color: #647982;
+  background: rgba(231, 243, 247, 0.68);
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.model-list-options {
+  max-height: min(260px, 44dvh);
+  padding: 5px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.model-list-option {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 37px;
+  padding: 8px 34px 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  color: #2e464f;
+  background: transparent;
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.45;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.model-list-option:hover,
+.model-list-option.is-active {
+  color: #173a4a;
+  background: rgba(138, 180, 199, 0.26);
+}
+
+.model-list-option.is-current {
+  font-weight: 800;
+}
+
+.model-list-option.is-current::after {
+  position: absolute;
+  top: 50%;
+  right: 11px;
+  padding: 2px 5px;
+  border-radius: 5px;
+  color: #31505f;
+  background: rgba(138, 180, 199, 0.3);
+  content: "当前";
+  font-family: inherit;
+  font-size: 8px;
+  font-weight: 750;
+  transform: translateY(-50%);
+}
+
+.model-list-feedback {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin-top: 8px;
+  padding: 9px 10px;
+  border: 1px solid rgba(112, 154, 170, 0.28);
+  border-radius: 9px;
+  color: #46626d;
+  background: rgba(237, 248, 251, 0.72);
+  font-size: 9px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.model-list-feedback > svg {
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+}
+
+.model-list-feedback.is-success {
+  border-color: rgba(80, 127, 151, 0.3);
+  color: #31505f;
+  background: rgba(230, 241, 246, 0.78);
+}
+
+.model-list-feedback.is-error {
+  border-color: rgba(190, 116, 105, 0.34);
+  color: #814d44;
+  background: rgba(252, 237, 234, 0.82);
+}
+
+.model-list-feedback.is-loading > svg {
+  animation: spin 800ms linear infinite;
+}
+
+.model-list-menu.is-hidden,
+.model-list-status.is-hidden,
+.model-list-feedback.is-hidden {
+  display: none;
 }
 
 .primary-button {
@@ -3811,7 +4057,26 @@ svg {
     font-size: 13px;
   }
 
+  .model-refresh-button {
+    min-height: 36px;
+    padding: 0 9px;
+    font-size: 11px;
+  }
+
+  .model-list-status,
+  .model-list-feedback {
+    font-size: 11px;
+  }
+
+  .model-list-option {
+    min-height: 42px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    font-size: 12px;
+  }
+
   .field input,
+  .field select,
   .character-modal textarea,
   .chat-input-row textarea {
     font-size: 16px;

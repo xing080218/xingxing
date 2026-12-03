@@ -1,7 +1,6 @@
 ﻿param(
   [switch]$NoOpen,
-  [int]$WebPort = 4176,
-  [int]$ApiPort = 4177
+  [int]$WebPort = 4176
 )
 
 Set-StrictMode -Version Latest
@@ -9,17 +8,14 @@ $ErrorActionPreference = "Stop"
 
 $root = $PSScriptRoot
 $workDirectory = Join-Path $root "work"
-$apiScript = Join-Path $root "server.ps1"
 $webScript = Join-Path $root "server.js"
 $serverUrlPath = Join-Path $workDirectory "server-url.txt"
 $phoneUrlsPath = Join-Path $workDirectory "phone-urls.txt"
 $webPidPath = Join-Path $workDirectory "web.pid"
-$apiPidPath = Join-Path $workDirectory "api.pid"
+$legacyApiPidPath = Join-Path $workDirectory "api.pid"
 $legacyPidPath = Join-Path $workDirectory "server.pid"
 $webOutPath = Join-Path $workDirectory "web.console.out.log"
 $webErrPath = Join-Path $workDirectory "web.console.err.log"
-$apiOutPath = Join-Path $workDirectory "api.console.out.log"
-$apiErrPath = Join-Path $workDirectory "api.console.err.log"
 
 New-Item -ItemType Directory -Force -Path $workDirectory | Out-Null
 
@@ -198,7 +194,7 @@ function Stop-StartedProcess {
   }
 }
 
-foreach ($requiredPath in @($apiScript, $webScript, (Join-Path $root "index.html"))) {
+foreach ($requiredPath in @($webScript, (Join-Path $root "index.html"))) {
   if (-not (Test-Path -LiteralPath $requiredPath -PathType Leaf)) {
     Write-Host "Required project file is missing: $requiredPath" -ForegroundColor Red
     exit 1
@@ -214,60 +210,29 @@ if ([string]::IsNullOrWhiteSpace($nodeRuntime)) {
 # A new start always replaces the managed processes. This prevents an older
 # synchronous server from being reused after the page or API code changes.
 Stop-ManagedProcess -PidPath $webPidPath
-Stop-ManagedProcess -PidPath $apiPidPath
+Stop-ManagedProcess -PidPath $legacyApiPidPath
 Stop-ManagedProcess -PidPath $legacyPidPath
 Start-Sleep -Milliseconds 400
 
-foreach ($port in @($WebPort, $ApiPort)) {
-  $portOwners = @(Get-PortOwnerIds -Port $port)
-  if ($portOwners.Count -gt 0) {
-    Write-Host "Port $port is already used by process: $($portOwners -join ', ')" -ForegroundColor Red
-    Write-Host "Close that old service or choose another port." -ForegroundColor Yellow
-    exit 1
-  }
+$portOwners = @(Get-PortOwnerIds -Port $WebPort)
+if ($portOwners.Count -gt 0) {
+  Write-Host "Port $WebPort is already used by process: $($portOwners -join ', ')" -ForegroundColor Red
+  Write-Host "Close that old service or choose another port." -ForegroundColor Yellow
+  exit 1
 }
 
 Remove-Item -LiteralPath $serverUrlPath -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $phoneUrlsPath -Force -ErrorAction SilentlyContinue
 Reset-LogFile -Path $webOutPath
 Reset-LogFile -Path $webErrPath
-Reset-LogFile -Path $apiOutPath
-Reset-LogFile -Path $apiErrPath
 
-$apiProcess = $null
 $webProcess = $null
 
 try {
-  $apiArguments = @(
-    "-NoProfile",
-    "-ExecutionPolicy",
-    "Bypass",
-    "-File",
-    "`"$apiScript`"",
-    "-Port",
-    [string]$ApiPort,
-    "-LocalOnly"
-  )
-  $apiProcess = Start-Process `
-    -FilePath "powershell.exe" `
-    -ArgumentList $apiArguments `
-    -WorkingDirectory $root `
-    -WindowStyle Hidden `
-    -RedirectStandardOutput $apiOutPath `
-    -RedirectStandardError $apiErrPath `
-    -PassThru
-  Set-Content -LiteralPath $apiPidPath -Value ([string]$apiProcess.Id) -Encoding ASCII
-
-  if (-not (Wait-ForServiceReady -Process $apiProcess -Port $ApiPort -TimeoutSeconds 12)) {
-    throw "The local API service did not become ready within 12 seconds."
-  }
-
   $webArguments = @(
     "`"$webScript`"",
     "--port",
-    [string]$WebPort,
-    "--api-port",
-    [string]$ApiPort
+    [string]$WebPort
   )
   $webProcess = Start-Process `
     -FilePath $nodeRuntime `
@@ -327,15 +292,7 @@ try {
       Write-Host "Web error: $webError" -ForegroundColor DarkYellow
     }
   }
-  if (Test-Path -LiteralPath $apiErrPath) {
-    $apiError = (Get-Content -LiteralPath $apiErrPath -Raw -Encoding UTF8 -ErrorAction SilentlyContinue).Trim()
-    if ($apiError) {
-      Write-Host "API error: $apiError" -ForegroundColor DarkYellow
-    }
-  }
   Stop-StartedProcess -Process $webProcess
-  Stop-StartedProcess -Process $apiProcess
   Remove-Item -LiteralPath $webPidPath -Force -ErrorAction SilentlyContinue
-  Remove-Item -LiteralPath $apiPidPath -Force -ErrorAction SilentlyContinue
   exit 1
 }

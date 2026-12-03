@@ -355,6 +355,7 @@ function cacheElements() {
     "settings-api-section",
     "settings-beautify-section",
     "settings-backup-section",
+    "settings-guide-section",
     "settings-lock-page",
     "settings-api-page",
     "settings-backup-page",
@@ -487,7 +488,6 @@ function bindEvents() {
   elements["open-self-profile-app"].addEventListener("click", () =>
     showView("self-profile"),
   );
-  document.getElementById("open-guide-app").addEventListener("click", () => showView("guide"));
   document
     .getElementById("open-settings-app")
     .addEventListener("click", () => showView("settings", { settingsPage: "menu" }));
@@ -535,7 +535,12 @@ function bindEvents() {
   elements["settings-backup-section"].addEventListener("click", () =>
     showSettingsPage("backup"),
   );
-  elements["guide-back"].addEventListener("click", () => showView("home"));
+  elements["settings-guide-section"].addEventListener("click", () =>
+    showView("guide"),
+  );
+  elements["guide-back"].addEventListener("click", () =>
+    showView("settings", { settingsPage: "menu" }),
+  );
   elements["guide-go-settings"].addEventListener("click", () =>
     showView("settings", { settingsPage: "api" }),
   );

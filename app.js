@@ -127,6 +127,7 @@ const state = {
   isDeletingMessage: false,
   isSwitchingCharacter: false,
   isDeletingCharacter: false,
+  isTestingConnection: false,
   replyReveal: {
     messageId: "",
     visibleCount: 0,
@@ -153,6 +154,7 @@ const state = {
 };
 
 const elements = {};
+let modelListUI = null;
 let messageSaveChain = Promise.resolve();
 let characterSaveChain = Promise.resolve();
 let characterListRenderSequence = 0;
@@ -221,6 +223,7 @@ async function initializeApp() {
     }
     hydrateIcons();
     cacheElements();
+    initializeModelListUI();
     bindEvents();
     window.PocketLabChatMessageActions.init({
       canOpen() {
@@ -477,6 +480,61 @@ function cacheElements() {
   });
 }
 
+function initializeModelListUI() {
+  const modelListUIModule = window.PocketLabModelListUI;
+  if (!modelListUIModule || typeof modelListUIModule.create !== "function") {
+    throw new Error("模型列表界面组件没有加载。");
+  }
+
+  modelListUI = modelListUIModule.create({
+    getConfig() {
+      return {
+        apiProvider: window.PocketLabSettings.normalizeApiProvider(
+          elements["api-provider"].value,
+        ),
+        apiUrl: elements["api-url"].value,
+        apiKey: elements["api-key"].value,
+      };
+    },
+    isConnectionBusy: () => state.isTestingConnection,
+    setFieldError,
+    clearFieldError,
+    showToast,
+    hydrateIcons,
+    onBeforeRequest() {
+      return saveSettings({
+        hideResult: true,
+        feedbackMessage:
+          "API 配置已保存在当前浏览器，正在获取服务商提供的模型列表。",
+      });
+    },
+    onRequestSucceeded({ settingsSaveError }) {
+      if (!settingsSaveError) {
+        setApiStorageFeedback(
+          "success",
+          "模型列表已获取；当前模型名没有被自动替换，选择后会保存在当前浏览器。",
+        );
+      }
+    },
+    onModelInput() {
+      saveSettings({
+        hideResult: true,
+        feedbackMessage:
+          "模型名已自动保存在当前浏览器。修改后，请重新点击“连接测试”。",
+      });
+    },
+    onModelSelected() {
+      saveSettings({
+        hideResult: true,
+        feedbackMessage:
+          "所选模型名已保存在当前浏览器。修改配置后，请重新点击“连接测试”。",
+      });
+    },
+    onBusyChange: syncSettingsRequestControls,
+  });
+  modelListUI.init();
+}
+
 function bindEvents() {
   document
     .getElementById("open-chat-app")
@@ -705,7 +763,6 @@ function bindEvents() {
   elements["api-provider"].addEventListener("change", handleApiProviderChange);
   elements["api-url"].addEventListener("input", handleApiSettingsInput);
   elements["api-key"].addEventListener("input", handleApiSettingsInput);
-  elements["model-name"].addEventListener("input", handleApiSettingsInput);
   elements["clear-api-settings"].addEventListener(
     "click",
     handleClearApiSettings,
@@ -752,6 +809,7 @@ function bindEvents() {
 }
 
 function showView(viewName, options = {}) {
+  if (viewName !== "settings") modelListUI?.close?.();
   if (viewName === "chat" && !state.activeCharacterId) {
     showToast("还没有可聊天的角色，请先创建角色。");
     viewName = "characters";
@@ -866,6 +924,7 @@ function showSettingsPage(pageName, options = {}) {
     : "menu";
   const isMenu = resolvedPage === "menu";
   state.settingsPage = resolvedPage;
+  if (resolvedPage !== "api") modelListUI?.close?.();
 
   elements["settings-title"].textContent = settingsPageTitles[resolvedPage];
   elements["settings-menu"]
@@ -1002,6 +1061,7 @@ function updateClock() {
 
 async function restoreSettings() {
   const settings = window.PocketLabSettings.readApiSettings();
+  modelListUI?.reset?.();
   elements["api-provider"].value = window.PocketLabSettings.normalizeApiProvider(
     settings.apiProvider,
   );
@@ -1310,6 +1370,7 @@ function saveSettings(options = {}) {
 }
 
 function handleApiProviderChange() {
+  invalidateModelListSession();
   saveSettings({
     hideResult: true,
     feedbackMessage:
@@ -1319,6 +1380,7 @@ function handleApiProviderChange() {
 
 function handleApiSettingsInput(event) {
   clearFieldError(event.currentTarget.id);
+  invalidateModelListSession();
   saveSettings({
     hideResult: true,
     feedbackMessage:
@@ -1326,8 +1388,32 @@ function handleApiSettingsInput(event) {
   });
 }
 
+function invalidateModelListSession() {
+  modelListUI?.reset?.();
+}
+
+function syncSettingsRequestControls() {
+  modelListUI?.syncControls?.();
+  const connectionBusy = state.isTestingConnection;
+  const anyBusy = connectionBusy || Boolean(modelListUI?.isBusy?.());
+
+  [elements["test-connection"], elements["clear-api-settings"]].forEach(
+    (control) => {
+      if (control) control.disabled = anyBusy;
+    },
+  );
+  [
+    elements["api-provider"],
+    elements["api-url"],
+    elements["api-key"],
+    elements["toggle-key"],
+  ].forEach((control) => {
+    if (control) control.disabled = connectionBusy;
+  });
+}
+
 function handleClearApiSettings() {
-  if (elements["test-connection"].getAttribute("aria-busy") === "true") {
+  if (state.isTestingConnection || modelListUI?.isBusy?.()) {
     return;
   }
   const confirmed = window.confirm(
@@ -1349,6 +1435,7 @@ function handleClearApiSettings() {
   elements["api-key"].value = "";
   elements["model-name"].value = "";
   elements["api-provider"].value = window.PocketLabSettings.defaultApiProvider;
+  modelListUI?.reset?.();
   elements["api-key"].type = "password";
   elements["toggle-key"].setAttribute("aria-label", "显示 API Key");
   elements["toggle-key"].innerHTML = '<span data-icon="eye"></span>';
@@ -5014,6 +5101,7 @@ function normalizeConnectionError(error) {
 
 async function handleConnectionTest(event) {
   event.preventDefault();
+  if (state.isTestingConnection || modelListUI?.isBusy?.()) return;
   if (!validateSettings()) {
     showResultError("配置还没填完整", "请先检查表单里标红的内容。", "补齐必填项后再点一次“连接测试”。");
     return;
@@ -5025,6 +5113,8 @@ async function handleConnectionTest(event) {
   const apiProvider = window.PocketLabSettings.normalizeApiProvider(
     elements["api-provider"].value,
   );
+  modelListUI?.cancel?.();
+  modelListUI?.close?.();
   const settingsSaveError = saveSettings({
     feedbackMessage:
       "配置已保存在当前浏览器，正在验证并保存连接状态。",
@@ -5150,16 +5240,8 @@ async function handleConnectionTest(event) {
 }
 
 function setLoading(isLoading) {
-  [
-    elements["test-connection"],
-    elements["api-provider"],
-    elements["api-url"],
-    elements["api-key"],
-    elements["model-name"],
-    elements["clear-api-settings"],
-  ].forEach((control) => {
-    control.disabled = isLoading;
-  });
+  state.isTestingConnection = isLoading;
+  syncSettingsRequestControls();
   elements["test-connection"].classList.toggle("is-loading", isLoading);
   elements["test-connection"].setAttribute("aria-busy", String(isLoading));
 }

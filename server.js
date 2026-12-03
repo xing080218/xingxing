@@ -5,6 +5,7 @@ const http = require("http");
 const os = require("os");
 const path = require("path");
 const { handleChatStream } = require("./lib/chat-stream-handler");
+const { handleModelListRequest } = require("./lib/model-list-handler");
 const { handleProviderRequest } = require("./lib/vercel-provider");
 
 const ROOT = __dirname;
@@ -14,7 +15,7 @@ const LOG_PATH = path.join(WORK_DIR, "server.log");
 const SERVER_URL_PATH = path.join(WORK_DIR, "server-url.txt");
 const PHONE_URLS_PATH = path.join(WORK_DIR, "phone-urls.txt");
 const DEFAULT_PORT = 4176;
-const BUILD = "20261203-01";
+const BUILD = "20261203-02";
 
 function parseArgs(argv) {
   const result = {
@@ -304,6 +305,30 @@ function handleRequest(request, response) {
             message: error && error.message ? error.message : "本地流式接口没有完成请求。",
             nextStep: "重新启动本地服务后再试。",
             code: "LOCAL_CHAT_STREAM_FAILED",
+          },
+        });
+      } else {
+        response.destroy();
+      }
+    });
+    return;
+  }
+
+  if (method === "POST" && pathname === "/api/models") {
+    log(`Model list request: ${pathname} from ${remote}`);
+    handleModelListRequest(request, response).catch((error) => {
+      log(
+        `Model list entry failed: ${pathname}, code ${error && error.code ? error.code : "unknown"}. Key was not logged.`,
+      );
+      if (!response.headersSent) {
+        sendJson(response, 500, {
+          ok: false,
+          error: {
+            title: "模型列表服务没有完成请求",
+            message: "本地模型列表入口发生内部错误。",
+            nextStep:
+              "刷新页面后重试；若仍失败，请重启本地服务或继续手动填写模型名。",
+            code: "LOCAL_MODEL_LIST_FAILED",
           },
         });
       } else {

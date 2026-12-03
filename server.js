@@ -5,6 +5,7 @@ const http = require("http");
 const os = require("os");
 const path = require("path");
 const { handleChatStream } = require("./lib/chat-stream-handler");
+const { handleProviderRequest } = require("./lib/vercel-provider");
 
 const ROOT = __dirname;
 const PROMPT_DIR = path.resolve(ROOT, "prompts");
@@ -13,15 +14,11 @@ const LOG_PATH = path.join(WORK_DIR, "server.log");
 const SERVER_URL_PATH = path.join(WORK_DIR, "server-url.txt");
 const PHONE_URLS_PATH = path.join(WORK_DIR, "phone-urls.txt");
 const DEFAULT_PORT = 4176;
-const DEFAULT_API_PORT = 4177;
-const MAX_BODY_BYTES = 512 * 1024;
-const API_PROXY_TIMEOUT_MS = 130000;
-const BUILD = "20261202-11";
+const BUILD = "20261203-01";
 
 function parseArgs(argv) {
   const result = {
     port: DEFAULT_PORT,
-    apiPort: DEFAULT_API_PORT,
   };
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -30,17 +27,11 @@ function parseArgs(argv) {
     if (current === "--port" && next) {
       result.port = Number(next);
       index += 1;
-    } else if (current === "--api-port" && next) {
-      result.apiPort = Number(next);
-      index += 1;
     }
   }
 
   if (!Number.isInteger(result.port) || result.port < 1 || result.port > 65535) {
     result.port = DEFAULT_PORT;
-  }
-  if (!Number.isInteger(result.apiPort) || result.apiPort < 1 || result.apiPort > 65535) {
-    result.apiPort = DEFAULT_API_PORT;
   }
   return result;
 }
@@ -265,116 +256,6 @@ async function serveStatic(request, response, requestUrl) {
   response.end(body);
 }
 
-function readRequestBody(request) {
-  return new Promise((resolve, reject) => {
-    const chunks = [];
-    let totalBytes = 0;
-    let finished = false;
-
-    request.on("data", (chunk) => {
-      if (finished) {
-        return;
-      }
-      totalBytes += chunk.length;
-      if (totalBytes > MAX_BODY_BYTES) {
-        finished = true;
-        reject(new Error("body_too_large"));
-        request.resume();
-        return;
-      }
-      chunks.push(chunk);
-    });
-    request.on("end", () => {
-      if (!finished) {
-        finished = true;
-        resolve(Buffer.concat(chunks));
-      }
-    });
-    request.on("error", (error) => {
-      if (!finished) {
-        finished = true;
-        reject(error);
-      }
-    });
-  });
-}
-
-function proxyApi(request, response, body) {
-  const startedAt = Date.now();
-  const apiPath = String(request.url || "").split("?")[0];
-  const clientAddress = getClientAddress(request);
-  const upstream = http.request(
-    {
-      hostname: "127.0.0.1",
-      port: options.apiPort,
-      path: request.url,
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json; charset=utf-8",
-        "Content-Length": body.length,
-        Accept: "application/json",
-        Connection: "close",
-      },
-      agent: false,
-    },
-    (upstreamResponse) => {
-      const chunks = [];
-      let totalBytes = 0;
-      upstreamResponse.on("data", (chunk) => {
-        totalBytes += chunk.length;
-        if (totalBytes <= 8 * 1024 * 1024) {
-          chunks.push(chunk);
-        }
-      });
-      upstreamResponse.on("end", () => {
-        const payload = Buffer.concat(chunks);
-        log(
-          `API proxy completed: ${apiPath} from ${clientAddress}, local API status ${upstreamResponse.statusCode || 0}, ${Date.now() - startedAt} ms. Key and messages were not logged.`,
-        );
-        response.writeHead(upstreamResponse.statusCode || 502, {
-          ...securityHeaders(),
-          "Content-Type":
-            upstreamResponse.headers["content-type"] || "application/json; charset=utf-8",
-          "Content-Length": payload.length,
-          Connection: "close",
-        });
-        response.end(payload);
-      });
-    },
-  );
-
-  upstream.setTimeout(API_PROXY_TIMEOUT_MS, () => {
-    upstream.destroy(new Error("api_timeout"));
-  });
-  upstream.on("error", (error) => {
-    log(
-      `API proxy failed: ${apiPath} from ${clientAddress}, code ${error && error.code ? error.code : "unknown"}, ${Date.now() - startedAt} ms. Key and messages were not logged.`,
-    );
-    if (response.headersSent) {
-      response.destroy();
-      return;
-    }
-    const timedOut = error && error.message === "api_timeout";
-    sendJson(response, timedOut ? 504 : 502, {
-      ok: false,
-      error: {
-        title: timedOut ? "本机 API 服务响应超时" : "本机 API 服务没有响应",
-        message: timedOut
-          ? "网页入口仍在运行，但等待模型接口的本机服务超过了 130 秒。"
-          : "网页入口已经启动，但没有连接到本机 API 服务。",
-        nextStep: timedOut
-          ? "先检查电脑到模型服务商的网络，再重新点击连接测试或消息重试。手机页面不会因为这个等待而白屏。"
-          : "关闭并重新双击 start.bat，让网页入口和本机 API 服务一起启动，然后刷新页面。",
-        status: 0,
-        code: timedOut ? "api_proxy_timeout" : "api_proxy_unavailable",
-      },
-    });
-  });
-
-  upstream.write(body);
-  upstream.end();
-}
-
 function handleRequest(request, response) {
   const method = String(request.method || "GET").toUpperCase();
   const requestUrl = String(request.url || "/");
@@ -392,7 +273,6 @@ function handleRequest(request, response) {
       serverTime: new Date().toISOString(),
       mode: "node-web-entry",
       port: options.port,
-      apiPort: options.apiPort,
       clientAddress: getClientAddress(request),
       lanUrls,
       primaryPhoneUrl: lanUrls[0] || "",
@@ -433,43 +313,33 @@ function handleRequest(request, response) {
     return;
   }
 
-  if (
-    method === "POST" &&
-    (pathname === "/api/test" ||
-      pathname === "/api/chat" ||
-      pathname === "/api/memory" ||
-      pathname === "/api/offline-heart")
-  ) {
-    readRequestBody(request)
-      .then((body) => {
-        log(`API request: ${pathname} from ${remote}`);
-        proxyApi(request, response, body);
-      })
-      .catch((error) => {
-        if (error && error.message === "body_too_large") {
-          sendJson(response, 413, {
-            ok: false,
-            error: {
-              title: "提交内容过大",
-              message: "请求内容超过网页入口的安全限制。",
-              nextStep: "缩短最近聊天记录后重新提交。",
-              status: 0,
-              code: "request_too_large",
-            },
-          });
-          return;
-        }
-        sendJson(response, 400, {
+  const providerModeByPath = {
+    "/api/test": "test",
+    "/api/chat": "chat",
+    "/api/memory": "memory",
+    "/api/offline-heart": "offline-heart",
+  };
+  const providerMode = providerModeByPath[pathname];
+  if (method === "POST" && providerMode) {
+    log(`API request: ${pathname} from ${remote}`);
+    handleProviderRequest(request, response, providerMode).catch((error) => {
+      log(
+        `API entry failed: ${pathname}, code ${error && error.code ? error.code : "unknown"}. Key and messages were not logged.`,
+      );
+      if (!response.headersSent) {
+        sendJson(response, 500, {
           ok: false,
           error: {
-            title: "请求没有读取完整",
-            message: "浏览器提交的内容没有完整到达网页入口。",
-            nextStep: "刷新页面后重新提交。",
-            status: 0,
-            code: "request_read_failed",
+            title: "本地接口没有完成请求",
+            message: "网页入口读取或处理请求时发生错误。",
+            nextStep: "重新启动本地服务后再试。",
+            code: "LOCAL_PROVIDER_ENTRY_FAILED",
           },
         });
-      });
+      } else {
+        response.destroy();
+      }
+    });
     return;
   }
 
@@ -504,9 +374,7 @@ server.on("error", (error) => {
 });
 server.listen(options.port, "0.0.0.0", () => {
   const phoneUrls = writeConnectionFiles();
-  log(
-    `Node web entry started at http://127.0.0.1:${options.port} (API proxy: 127.0.0.1:${options.apiPort})`,
-  );
+  log(`Node web entry started at http://127.0.0.1:${options.port}`);
   process.stdout.write(`PocketLab web entry: http://127.0.0.1:${options.port}\n`);
   for (const phoneUrl of phoneUrls) {
     process.stdout.write(`PocketLab phone entry: ${phoneUrl}\n`);

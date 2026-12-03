@@ -74,6 +74,10 @@
     const source =
       value && typeof value === "object" && !Array.isArray(value) ? value : {};
     const config = {
+      apiProvider:
+        String(source.apiProvider || source.api_provider || "openai")
+          .trim()
+          .toLowerCase() || "openai",
       apiUrl: String(source.apiUrl || "").trim(),
       apiKey: String(source.apiKey || "").trim(),
       modelName: String(source.modelName || "").trim(),

@@ -38,8 +38,43 @@ async function startMockProvider() {
       requests.push({
         path: request.url,
         authorization: request.headers.authorization || "",
+        headers: { ...request.headers },
         body,
       });
+
+      if (request.url.includes(":generateContent")) {
+        response.writeHead(200, { "Content-Type": "application/json" });
+        response.end(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    { text: "隐藏思考", thought: true },
+                    { text: "Gemini 测试回复" },
+                  ],
+                },
+                finishReason: "STOP",
+              },
+            ],
+          }),
+        );
+        return;
+      }
+
+      if (request.url.endsWith("/v1/messages")) {
+        response.writeHead(200, { "Content-Type": "application/json" });
+        response.end(
+          JSON.stringify({
+            model: "mock-claude-model",
+            content: [
+              { type: "thinking", thinking: "隐藏思考" },
+              { type: "text", text: "Claude 测试回复" },
+            ],
+          }),
+        );
+        return;
+      }
 
       if (request.url.startsWith("/unauthorized/")) {
         response.writeHead(401, { "Content-Type": "application/json" });
@@ -457,6 +492,64 @@ async function run() {
     assert.equal(responsesBody.input[0].content, "保持角色设定。");
     assert.equal(responsesBody.input[1].content, "你好");
     assert.equal("messages" in responsesBody, false);
+
+    const gemini = await invokeProvider({
+      apiUrl: `${mock.origin}/gemini-native/v1beta`,
+      apiProvider: "gemini",
+      apiKey: key,
+      modelName: "mock-gemini-model",
+      messages: [
+        { role: "system", content: "保持 Gemini 角色设定。" },
+        { role: "user", content: "你好" },
+      ],
+    });
+    assert.equal(gemini.status, 200);
+    assert.equal(gemini.payload.ok, true);
+    assert.equal(gemini.payload.apiProvider, "gemini");
+    assert.equal(gemini.payload.protocol, "gemini");
+    assert.equal(gemini.payload.reply, "Gemini 测试回复");
+    const geminiRequest = mock.requests.at(-1);
+    assert.match(
+      geminiRequest.path,
+      /\/gemini-native\/v1beta\/models\/mock-gemini-model:generateContent$/,
+    );
+    assert.equal(geminiRequest.headers["x-goog-api-key"], key);
+    assert.equal(geminiRequest.authorization, "");
+    const geminiBody = JSON.parse(geminiRequest.body);
+    assert.equal(
+      geminiBody.systemInstruction.parts[0].text,
+      "保持 Gemini 角色设定。",
+    );
+    assert.equal(geminiBody.contents[0].role, "user");
+    assert.equal(geminiBody.contents[0].parts[0].text, "你好");
+    assert.equal("model" in geminiBody, false);
+
+    const claude = await invokeProvider({
+      apiUrl: `${mock.origin}/claude`,
+      apiProvider: "claude",
+      apiKey: key,
+      modelName: "mock-claude-model",
+      messages: [
+        { role: "system", content: "保持 Claude 角色设定。" },
+        { role: "user", content: "你好" },
+      ],
+    });
+    assert.equal(claude.status, 200);
+    assert.equal(claude.payload.ok, true);
+    assert.equal(claude.payload.apiProvider, "claude");
+    assert.equal(claude.payload.protocol, "claude");
+    assert.equal(claude.payload.reply, "Claude 测试回复");
+    const claudeRequest = mock.requests.at(-1);
+    assert.equal(claudeRequest.path, "/claude/v1/messages");
+    assert.equal(claudeRequest.headers["x-api-key"], key);
+    assert.equal(claudeRequest.headers["anthropic-version"], "2023-06-01");
+    assert.equal(claudeRequest.authorization, "");
+    const claudeBody = JSON.parse(claudeRequest.body);
+    assert.equal(claudeBody.system, "保持 Claude 角色设定。");
+    assert.equal(claudeBody.max_tokens, 4096);
+    assert.equal(claudeBody.messages[0].role, "user");
+    assert.equal(claudeBody.messages[0].content, "你好");
+    assert.equal("system" in claudeBody.messages[0], false);
 
     const unauthorized = await invokeProvider({
       apiUrl: `${mock.origin}/unauthorized/v1`,

@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const {
   OFFLINE_OUTPUT_RULES,
   XML_OUTPUT_RULES,
+  normalizeConfig,
   normalizeMessages,
 } = require("../lib/chat-stream-handler");
 
@@ -30,5 +31,34 @@ const customMessages = normalizeMessages(
   "custom rules",
 );
 assert.equal(customMessages[0].content, "custom rules");
+
+assert.equal(
+  normalizeConfig({
+    apiProvider: "gemini",
+    apiKey: "placeholder-key",
+    apiUrl: "https://example.com",
+    modelName: "gemini-test",
+  }).apiProvider,
+  "gemini",
+);
+assert.equal(
+  normalizeConfig({
+    provider: {
+      api_provider: "claude",
+      apiKey: "placeholder-key",
+      baseUrl: "https://example.com",
+      model: "claude-test",
+    },
+  }).apiProvider,
+  "claude",
+);
+assert.equal(
+  normalizeConfig({
+    apiKey: "placeholder-key",
+    baseUrl: "https://example.com",
+    model: "default-test",
+  }).apiProvider,
+  "openai",
+);
 
 console.log("Chat stream handler tests passed.");

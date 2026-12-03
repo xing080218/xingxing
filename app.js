@@ -252,6 +252,7 @@ async function initializeApp() {
       getApiConfig: () => {
         const settings = window.PocketLabSettings.readApiSettings();
         return {
+          apiProvider: settings.apiProvider,
           apiUrl: settings.apiUrl,
           apiKey: settings.apiKey,
           modelName: settings.modelName,
@@ -436,6 +437,7 @@ function cacheElements() {
     "local-data-status-message",
     "local-data-status-next",
     "api-form",
+    "api-provider",
     "api-url",
     "api-key",
     "model-name",
@@ -700,6 +702,7 @@ function bindEvents() {
 
   elements["toggle-key"].addEventListener("click", toggleKeyVisibility);
   elements["api-form"].addEventListener("submit", handleConnectionTest);
+  elements["api-provider"].addEventListener("change", handleApiProviderChange);
   elements["api-url"].addEventListener("input", handleApiSettingsInput);
   elements["api-key"].addEventListener("input", handleApiSettingsInput);
   elements["model-name"].addEventListener("input", handleApiSettingsInput);
@@ -999,6 +1002,9 @@ function updateClock() {
 
 async function restoreSettings() {
   const settings = window.PocketLabSettings.readApiSettings();
+  elements["api-provider"].value = window.PocketLabSettings.normalizeApiProvider(
+    settings.apiProvider,
+  );
   elements["api-url"].value = settings.apiUrl;
   elements["model-name"].value = settings.modelName;
   elements["api-key"].value = settings.apiKey;
@@ -1279,6 +1285,7 @@ function saveSettings(options = {}) {
       ? options.feedbackMessage
       : "API 配置已保存在当前浏览器，刷新页面后仍会保留。";
   const error = window.PocketLabSettings.saveApiSettings({
+    apiProvider: elements["api-provider"].value,
     apiUrl: elements["api-url"].value,
     modelName: elements["model-name"].value,
     apiKey: elements["api-key"].value,
@@ -1300,6 +1307,14 @@ function saveSettings(options = {}) {
 
   setApiStorageFeedback("success", feedbackMessage);
   return null;
+}
+
+function handleApiProviderChange() {
+  saveSettings({
+    hideResult: true,
+    feedbackMessage:
+      "接口架构已保存。请确认服务商文档对应的接口地址和模型名，然后重新点击“连接测试”。",
+  });
 }
 
 function handleApiSettingsInput(event) {
@@ -1333,6 +1348,7 @@ function handleClearApiSettings() {
   elements["api-url"].value = "";
   elements["api-key"].value = "";
   elements["model-name"].value = "";
+  elements["api-provider"].value = window.PocketLabSettings.defaultApiProvider;
   elements["api-key"].type = "password";
   elements["toggle-key"].setAttribute("aria-label", "显示 API Key");
   elements["toggle-key"].innerHTML = '<span data-icon="eye"></span>';
@@ -1910,6 +1926,7 @@ function syncChatMemoryAfterSave(roleId, messages) {
     settings = null;
   }
   const config = {
+    apiProvider: String(settings?.apiProvider || "openai").trim(),
     apiUrl: String(settings?.apiUrl || "").trim(),
     apiKey: String(settings?.apiKey || "").trim(),
     modelName: String(settings?.modelName || "").trim(),
@@ -3953,10 +3970,11 @@ function ensureConnectedForChat() {
     return null;
   }
 
-  const { apiUrl, modelName, apiKey } = window.PocketLabSettings.readApiSettings();
+  const { apiProvider, apiUrl, modelName, apiKey } =
+    window.PocketLabSettings.readApiSettings();
 
   if (state.connected && apiUrl && modelName && apiKey) {
-    return { apiUrl, modelName, apiKey };
+    return { apiProvider, apiUrl, modelName, apiKey };
   }
 
   state.connected = false;
@@ -4499,6 +4517,7 @@ async function requestSummaryReply(messages, config) {
   try {
     if (!failure) {
       const requestBody = {
+        apiProvider: config.apiProvider,
         apiUrl: config.apiUrl,
         apiKey: config.apiKey,
         modelName: config.modelName,
@@ -4864,6 +4883,9 @@ function validateSettings() {
   const apiUrl = elements["api-url"].value.trim();
   const apiKey = elements["api-key"].value.trim();
   const modelName = elements["model-name"].value.trim();
+  const apiProvider = window.PocketLabSettings.normalizeApiProvider(
+    elements["api-provider"].value,
+  );
 
   ["api-url", "api-key", "model-name"].forEach(clearFieldError);
 
@@ -5000,6 +5022,9 @@ async function handleConnectionTest(event) {
   const apiUrl = elements["api-url"].value.trim();
   const apiKey = elements["api-key"].value.trim();
   const modelName = elements["model-name"].value.trim();
+  const apiProvider = window.PocketLabSettings.normalizeApiProvider(
+    elements["api-provider"].value,
+  );
   const settingsSaveError = saveSettings({
     feedbackMessage:
       "配置已保存在当前浏览器，正在验证并保存连接状态。",
@@ -5014,7 +5039,7 @@ async function handleConnectionTest(event) {
     const response = await fetch("/api/test", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ apiUrl, apiKey, modelName }),
+      body: JSON.stringify({ apiProvider, apiUrl, apiKey, modelName }),
       signal: controller.signal,
     });
 
@@ -5127,6 +5152,7 @@ async function handleConnectionTest(event) {
 function setLoading(isLoading) {
   [
     elements["test-connection"],
+    elements["api-provider"],
     elements["api-url"],
     elements["api-key"],
     elements["model-name"],
@@ -5160,13 +5186,29 @@ function showResultSuccess(payload) {
     ? `模型回复：“${truncate(payload.reply, 160)}”`
     : "服务商已接受请求并返回有效响应。";
 
+  const protocol = String(payload.protocol || "").toLowerCase();
+  const endpoint = String(payload.endpoint || "").replace(/\/+$/, "");
   const protocolLabel =
-    payload.protocol === "responses" ||
-    String(payload.endpoint || "").replace(/\/+$/, "").endsWith("/responses")
-      ? "Responses"
-      : "Chat Completions";
+    protocol === "responses" || /\/responses$/i.test(endpoint)
+      ? "OpenAI Responses"
+      : protocol === "gemini" || /:(?:generateContent|streamGenerateContent)$/i.test(endpoint)
+        ? "Gemini generateContent"
+        : protocol === "claude" || /\/messages$/i.test(endpoint)
+          ? "Anthropic Messages"
+          : "OpenAI Chat Completions";
+  const providerLabel =
+    payload.provider ||
+    {
+      openai: "OpenAI",
+      "gemini-oai": "Gemini OAI (OpenAI-compatible)",
+      gemini: "Gemini API (native)",
+      claude: "Claude API (Anthropic native)",
+    }[payload.apiProvider] ||
+    elements["api-provider"].selectedOptions[0]?.textContent?.trim() ||
+    "OpenAI";
   const metaItems = [
     ["状态", `HTTP ${payload.status || 200}`],
+    ["架构", providerLabel],
     ["协议", protocolLabel],
     ["模型", payload.model || elements["model-name"].value.trim()],
     ["耗时", `${payload.latencyMs || 0} ms`],

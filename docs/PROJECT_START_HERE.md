@@ -91,8 +91,9 @@
 
 ### API 与密钥
 
-- 接口地址按服务商文档填写，兼容 OpenAI 格式时统一转换为聊天接口，不在界面中猜造服务商地址。
-- 完整的 `/chat/completions` 和 `/responses` 地址必须原样保留，不能再二次拼接；Base URL 只在末尾补当前协议端点。Chat Completions 请求使用 `messages`，Responses 请求使用 `input`。
+- API 设置支持四种架构：OpenAI、Gemini OAI（OpenAI 兼容）、Gemini API（Google 原生）和 Claude API（Anthropic 原生）。接口地址和模型名以服务商文档为准，不在界面中猜造。
+- 完整端点必须原样保留，不能再二次拼接；只有 Base URL 才补当前协议端点。OpenAI 使用 `/v1/chat/completions`（完整 `/v1/responses` 使用 Responses）；Gemini OAI 通常使用 `/v1beta/openai/chat/completions`；Gemini 原生使用 `/v1beta/models/{model}:generateContent`；Claude 使用 `/v1/messages`。
+- 鉴权头按架构区分：OpenAI 与 Gemini OAI 使用 `Authorization: Bearer`，Gemini 原生使用 `x-goog-api-key`，Claude 使用 `x-api-key` 并携带 `anthropic-version: 2023-06-01`。
 - 连接失败必须区分浏览器到濴星语后端、后端到模型服务商两段；云端失败不能显示成“电脑本地服务失败”，也不能在没有服务商响应时把所有问题归因于 Key。
 - API Key 由用户在设置页填写，保存在当前浏览器与当前网址的 `localStorage`；刷新页面后仍保留，可在设置页清除。旧版 `sessionStorage` 配置会在首次读取时迁移。
 - 代码、文档、测试、日志、截图和 GitHub 文件中只允许出现 `your-api-key` 等占位符。
@@ -230,6 +231,7 @@
 - `server.ps1`：PowerShell 版本机 API 转发入口。
 - `lib/api-client.ps1`：PowerShell 接口请求和错误说明。
 - `lib/provider-node-transport.js`：Node HTTPS 网络传输和兼容重试。
+- `lib/provider-protocol.js`：四种 API 架构的端点解析、鉴权头、请求体、响应和流式数据适配。
 - `lib/character-system-prompt.js`：读取、规范化并缓存外部全局角色行为规则，供云端聊天构造器统一使用。
 - `lib/vercel-provider.js`：Vercel 接口的地址规范化、请求校验、供应商错误分类和响应解析。
 - `prompts/character-system-prompt.md`：唯一由项目维护者管理的全局角色行为规则文档；不通过小手机页面读写，部署时不允许静态访问。

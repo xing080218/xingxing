@@ -245,6 +245,10 @@
 
         const settings = getApiSettings() || {};
         const config = {
+          apiProvider:
+            String(settings.apiProvider || settings.api_provider || "openai")
+              .trim()
+              .toLowerCase() || "openai",
           apiUrl: String(settings.apiUrl || "").trim(),
           apiKey: String(settings.apiKey || "").trim(),
           modelName: String(settings.modelName || "").trim(),

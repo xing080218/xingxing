@@ -39,6 +39,10 @@
       }
 
       const settings = getApiSettings() || {};
+      const apiProvider =
+        String(settings.apiProvider || settings.api_provider || "openai")
+          .trim()
+          .toLowerCase() || "openai";
       const apiUrl = String(settings.apiUrl || "").trim();
       const apiKey = String(settings.apiKey || "").trim();
       const modelName = String(settings.modelName || "").trim();
@@ -78,6 +82,7 @@
       const userProfile = selectedProfile || getActiveProfile() || null;
       const request = {
         config: {
+          apiProvider,
           apiUrl,
           apiKey,
           modelName,

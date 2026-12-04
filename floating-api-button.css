@@ -78,6 +78,13 @@
     0 4px 12px rgba(12, 29, 39, 0.26);
 }
 
+.floating-api-button:not(.has-image) {
+  flex-direction: column;
+  min-width: 78px;
+  padding: 7px 12px;
+  gap: 3px;
+}
+
 .floating-api-button-default {
   display: inline-flex;
   align-items: center;
@@ -106,19 +113,22 @@
 
 .floating-api-button-profile-name {
   display: block;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
-  max-width: 150px;
-  padding-left: 9px;
+  max-width: 124px;
   overflow: hidden;
-  border-left: 1px solid rgba(255, 255, 255, 0.22);
-  color: rgba(255, 255, 255, 0.86);
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1.25;
-  text-align: left;
+  color: rgba(255, 255, 255, 0.76);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.floating-api-button.has-image .floating-api-button-profile-name {
+  max-width: 142px;
+  font-size: 10px;
 }
 
 .floating-api-button-image {

@@ -317,8 +317,11 @@ async function readButtonState(cdp) {
         .getElementById("floating-api-preview-button")
         .querySelector(".floating-api-button-profile-name");
       const buttonRect = button.getBoundingClientRect();
+      const defaultLayerRect = defaultLayer.getBoundingClientRect();
+      const profileNameRect = profileName.getBoundingClientRect();
       const screenRect = screen.getBoundingClientRect();
       const style = getComputedStyle(button);
+      const profileNameStyle = getComputedStyle(profileName);
       const storage = {
         imageUrl: localStorage.getItem(${JSON.stringify(STORAGE_KEYS.imageUrl)}),
         scale: localStorage.getItem(${JSON.stringify(STORAGE_KEYS.scale)}),
@@ -350,6 +353,18 @@ async function readButtonState(cdp) {
         profileName: profileName.textContent.trim(),
         previewProfileName: previewProfileName.textContent.trim(),
         profileLabelTitle: profileName.title,
+        profileNameRect: {
+          top: profileNameRect.top,
+          bottom: profileNameRect.bottom,
+          height: profileNameRect.height
+        },
+        defaultLayerRect: {
+          top: defaultLayerRect.top,
+          bottom: defaultLayerRect.bottom,
+          height: defaultLayerRect.height
+        },
+        profileNameFontSize: Number.parseFloat(profileNameStyle.fontSize),
+        buttonFlexDirection: style.flexDirection,
         buttonLabel: button.getAttribute("aria-label"),
         buttonTitle: button.title,
         buttonText: button.textContent,
@@ -569,6 +584,15 @@ async function run() {
     assert.equal(state.imageHidden, true);
     assert.equal(state.profileName, "未选择 API 配置");
     assert.equal(state.previewProfileName, "未选择 API 配置");
+    assert.equal(state.buttonFlexDirection, "column");
+    assert.ok(
+      state.profileNameRect.top >= state.defaultLayerRect.bottom - 0.5,
+      "profile name must appear below the API label",
+    );
+    assert.ok(
+      state.profileNameFontSize <= 9.5,
+      "profile name must remain visually smaller than the API label",
+    );
     assert.ok(state.buttonLabel.includes("当前 API 配置：未选择 API 配置"));
     assertInsidePhone(state, "unlocked default layout");
 

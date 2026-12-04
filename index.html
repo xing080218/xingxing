@@ -216,7 +216,7 @@
         }
       }
     </style>
-    <link rel="stylesheet" href="/styles.css?v=20261203-02" />
+    <link rel="stylesheet" href="/styles.css?v=20261204-02" />
     <link rel="stylesheet" href="/world-book.css?v=20261202-04" />
     <link rel="stylesheet" href="/beautify.css?v=20261202-04" />
     <link rel="stylesheet" href="/chat-appearance.css?v=20261202-11" />
@@ -633,6 +633,82 @@
                         </section>
 
                         <form class="settings-form" id="api-form" novalidate>
+                          <section
+                            class="api-profile-panel"
+                            aria-labelledby="api-profile-panel-title"
+                          >
+                            <div class="api-profile-heading">
+                              <div>
+                                <h3 id="api-profile-panel-title">配置档案</h3>
+                                <p>每套档案独立保存接口地址、API Key、模型名和架构。</p>
+                              </div>
+                              <span class="api-profile-count" id="api-profile-count"></span>
+                            </div>
+
+                            <div class="api-profile-fields">
+                              <label class="field api-profile-field">
+                                <span class="field-label">
+                                  <span data-icon="server-cog"></span>
+                                  当前配置
+                                </span>
+                                <select
+                                  id="api-profile-select"
+                                  autocomplete="off"
+                                  aria-label="切换 API 配置档案"
+                                ></select>
+                              </label>
+
+                              <label class="field api-profile-field">
+                                <span class="field-label">
+                                  <span data-icon="pen-line"></span>
+                                  配置名称
+                                </span>
+                                <input
+                                  id="api-profile-name"
+                                  type="text"
+                                  autocomplete="off"
+                                  maxlength="60"
+                                  placeholder="例如：Gemini 满血"
+                                  spellcheck="false"
+                                />
+                              </label>
+                            </div>
+
+                            <div class="api-profile-actions">
+                              <button
+                                class="api-profile-button"
+                                id="new-api-profile"
+                                type="button"
+                              >
+                                <span data-icon="plus"></span>
+                                新建配置
+                              </button>
+                              <button
+                                class="api-profile-button is-primary"
+                                id="save-api-profile"
+                                type="button"
+                              >
+                                <span data-icon="check"></span>
+                                保存当前修改
+                              </button>
+                              <button
+                                class="api-profile-button is-danger"
+                                id="delete-api-profile"
+                                type="button"
+                              >
+                                <span data-icon="trash-2"></span>
+                                删除当前配置
+                              </button>
+                            </div>
+
+                            <p
+                              class="api-profile-feedback is-hidden"
+                              id="api-profile-feedback"
+                              role="status"
+                              aria-live="polite"
+                            ></p>
+                          </section>
+
                           <label class="field">
                             <span class="field-label">
                               <span data-icon="server-cog"></span>
@@ -782,7 +858,7 @@
                             type="button"
                           >
                             <span data-icon="trash-2"></span>
-                            清除已保存配置
+                            清除全部配置
                           </button>
                         </form>
 
@@ -2803,9 +2879,11 @@
     </main>
 
     <script src="/js/character-profile.js?v=20261130-01" defer></script>
-    <script src="/js/settings-store.js?v=20261203-02" defer></script>
+    <script src="/js/api-profiles-store.js?v=20261204-02" defer></script>
+    <script src="/js/settings-store.js?v=20261204-02" defer></script>
     <script src="/js/model-list-client.js?v=20261203-02" defer></script>
-    <script src="/js/model-list-ui.js?v=20261203-02" defer></script>
+    <script src="/js/model-list-ui.js?v=20261204-02" defer></script>
+    <script src="/js/api-profiles-ui.js?v=20261204-02" defer></script>
     <script src="/js/media.js?v=20261128-02" defer></script>
     <script src="/js/world-book-model.js?v=20261128-02" defer></script>
     <script src="/js/group-chat-model.js?v=20261128-02" defer></script>
@@ -2867,7 +2945,7 @@
     <link rel="stylesheet" href="/chat-history-search.css?v=20261201-07" />
     <link rel="stylesheet" href="/chat-message-actions.css?v=20261202-06" />
     <script src="/js/chat-message-actions.js?v=20261202-06" defer></script>
-    <script src="/app.js?v=20261203-06" defer></script>
+    <script src="/app.js?v=20261204-02" defer></script>
     <noscript>
       <div class="bootstrap-status bootstrap-status-error">
         <strong>浏览器没有启用 JavaScript</strong>

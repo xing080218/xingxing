@@ -24,6 +24,10 @@ const CHARACTER_MOMENT_AUTHOR_REPLY =
   "The character replied to my comment";
 const CHARACTER_MOMENT_RETRY_REPLY =
   "The character answered after retry";
+const VISIBLE_AUDIENCE_CHARACTER_ID = "audience-visible-character";
+const HIDDEN_AUDIENCE_CHARACTER_ID = "audience-hidden-character";
+const AUDIENCE_MOMENT = "A Moment visible to one selected role";
+const PRIVATE_AUDIENCE_MOMENT = "A Moment visible only to me";
 
 const sleep = (milliseconds) =>
   new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -421,6 +425,44 @@ async function openReplyComposer(cdp) {
     `Boolean(document.querySelector('[data-moment-reply-input]'))`,
     "reply composer",
   );
+}
+
+async function openPublishComposer(cdp, expectedCharacterCount = 4) {
+  await cdp.evaluate(
+    `document.getElementById("publish-moment").click()`,
+  );
+  await waitForValue(
+    cdp,
+    `document.getElementById("moments-composer-modal")
+      .getAttribute("aria-hidden") === "false"`,
+    "publish composer",
+  );
+  try {
+    await waitForValue(
+      cdp,
+      `document.querySelectorAll(
+        '#moments-audience-list input[type="checkbox"]'
+      ).length === ${expectedCharacterCount}`,
+      "audience character list",
+    );
+  } catch (error) {
+    const audienceState = await cdp.evaluate(`
+      (() => {
+        const list = document.getElementById("moments-audience-list");
+        return {
+          listText: list?.innerText || "",
+          inputCount: list?.querySelectorAll('input[type="checkbox"]').length,
+          summary:
+            document.getElementById("moments-audience-summary")?.textContent,
+          error:
+            document.getElementById("moments-form-error-message")?.textContent,
+        };
+      })()
+    `);
+    throw new Error(
+      `${error.message}; audience state=${JSON.stringify(audienceState)}`,
+    );
+  }
 }
 
 async function sendReply(cdp, content) {
@@ -869,6 +911,7 @@ async function run() {
           data.moments?.[0]?.interactions?.[0] || {};
         return {
           version: data.version,
+          modelVersion: window.PocketLabMomentsModel.VERSION,
           replies: (interaction.replies || []).map((reply) => ({
             author: reply.author,
             content: reply.content,
@@ -878,7 +921,7 @@ async function run() {
         };
       })()
     `);
-    assert.equal(persisted.version, 6);
+    assert.equal(persisted.version, persisted.modelVersion);
     assert.equal(persisted.replies.length, 4);
     assert.deepEqual(
       persisted.replies
@@ -970,6 +1013,7 @@ async function run() {
         );
         return {
           version: data.version,
+          modelVersion: window.PocketLabMomentsModel.VERSION,
           authorName: moment?.authorName || "",
           content: moment?.content || "",
           interactionCount: moment?.interactions?.length || 0
@@ -977,7 +1021,8 @@ async function run() {
       })()
     `);
     assert.deepEqual(generatedPersisted, {
-      version: 6,
+      version: 7,
+      modelVersion: 7,
       authorName: "Reply Test Role",
       content: GENERATED_CHARACTER_MOMENT,
       interactionCount: 1,
@@ -1191,6 +1236,291 @@ async function run() {
       "moments-character-generation-mobile.png",
     );
 
+    const audienceCharactersSeeded = await cdp.evaluate(`
+      (async () => {
+        await window.PocketLabStorage.open();
+        const characters = ${JSON.stringify([
+          {
+            id: VISIBLE_AUDIENCE_CHARACTER_ID,
+            name: "Visible Test Role",
+            persona: "Only used to verify the selected audience.",
+            avatarId: "",
+            chatBackgroundImageId: "",
+            worldBookId: "",
+            selfProfileId: "",
+            maxConsecutiveMessages: 1,
+            isBlocked: false,
+          },
+          {
+            id: HIDDEN_AUDIENCE_CHARACTER_ID,
+            name: "Hidden Test Role",
+            persona: "Only used to verify hidden audience behavior.",
+            avatarId: "",
+            chatBackgroundImageId: "",
+            worldBookId: "",
+            selfProfileId: "",
+            maxConsecutiveMessages: 1,
+            isBlocked: false,
+          },
+        ])};
+        for (const character of characters) {
+          await window.PocketLabStorage.saveCharacter(character);
+        }
+        return true;
+      })()
+    `);
+    assert.equal(
+      audienceCharactersSeeded,
+      true,
+      "Audience test characters were not seeded.",
+    );
+
+    await openPublishComposer(cdp);
+    const audienceDefaults = await cdp.evaluate(`
+      (() => {
+        const list = document.getElementById("moments-audience-list");
+        return {
+          characterCount: list.querySelectorAll(
+            'input[type="checkbox"]'
+          ).length,
+          checkedCount: list.querySelectorAll(
+            'input[type="checkbox"]:checked'
+          ).length,
+          summary:
+            document.getElementById("moments-audience-summary").textContent,
+          fits:
+            list.scrollWidth <= list.clientWidth + 1 &&
+            document.documentElement.scrollWidth <= window.innerWidth + 1
+        };
+      })()
+    `);
+    assert.deepEqual(audienceDefaults, {
+      characterCount: 4,
+      checkedCount: 4,
+      summary: "全部角色可见",
+      fits: true,
+    });
+    const audienceScreenshot = await captureScreenshot(
+      cdp,
+      "moments-audience-mobile.png",
+    );
+
+    await cdp.evaluate(`
+      document.getElementById("moments-audience-clear").click()
+    `);
+    await waitForValue(
+      cdp,
+      `document.getElementById("moments-audience-summary")
+        .textContent === "仅自己可见"`,
+      "cleared audience selection",
+    );
+    await cdp.evaluate(`
+      document.querySelector(
+        '#moments-audience-list input[data-character-id="${VISIBLE_AUDIENCE_CHARACTER_ID}"]'
+      ).click()
+    `);
+    await waitForValue(
+      cdp,
+      `document.getElementById("moments-audience-summary")
+        .textContent === "1 / 4 个角色可见"`,
+      "partial audience selection",
+    );
+
+    const audienceRequestStart = await cdp.evaluate(
+      `globalThis.__momentsChatRequestCount`,
+    );
+    await cdp.evaluate(`
+      (() => {
+        const textarea = document.getElementById("moments-content");
+        textarea.value = ${JSON.stringify(AUDIENCE_MOMENT)};
+        textarea.dispatchEvent(new Event("input", { bubbles: true }));
+        document.getElementById("submit-moment").click();
+      })()
+    `);
+    await waitForValue(
+      cdp,
+      `document.getElementById("moments-composer-modal")
+        .getAttribute("aria-hidden") === "true"`,
+      "audience Moment published",
+    );
+    await waitForValue(
+      cdp,
+      `globalThis.__momentsChatRequestCount === ${audienceRequestStart + 1}`,
+      "one model request for the selected audience",
+      20000,
+    );
+    await waitForValue(
+      cdp,
+      `(async () => {
+        const record = await window.PocketLabStorage.getAppData("moments.v1");
+        const moment = (record?.data?.moments || []).find(
+          (entry) => entry.content === ${JSON.stringify(AUDIENCE_MOMENT)}
+        );
+        return Boolean(
+          moment &&
+          moment.interactions?.length === 1 &&
+          moment.interactions.every(
+            (interaction) => interaction.status !== "pending"
+          )
+        );
+      })()`,
+      "selected role interaction completion",
+      20000,
+    );
+    const audiencePersisted = await cdp.evaluate(`
+      (async () => {
+        const record = await window.PocketLabStorage.getAppData("moments.v1");
+        const moment = (record?.data?.moments || []).find(
+          (entry) => entry.content === ${JSON.stringify(AUDIENCE_MOMENT)}
+        );
+        return {
+          visibleCharacterIds: moment?.visibleCharacterIds || [],
+          interactionCharacterIds:
+            (moment?.interactions || []).map(
+              (interaction) => interaction.characterId
+            )
+        };
+      })()
+    `);
+    assert.deepEqual(audiencePersisted, {
+      visibleCharacterIds: [VISIBLE_AUDIENCE_CHARACTER_ID],
+      interactionCharacterIds: [VISIBLE_AUDIENCE_CHARACTER_ID],
+    });
+
+    const privateRequestStart = await cdp.evaluate(
+      `globalThis.__momentsChatRequestCount`,
+    );
+    await openPublishComposer(cdp);
+    await cdp.evaluate(`
+      document.getElementById("moments-audience-clear").click()
+    `);
+    await waitForValue(
+      cdp,
+      `document.getElementById("moments-audience-summary")
+        .textContent === "仅自己可见"`,
+      "private audience selection",
+    );
+    await cdp.evaluate(`
+      (() => {
+        const textarea = document.getElementById("moments-content");
+        textarea.value = ${JSON.stringify(PRIVATE_AUDIENCE_MOMENT)};
+        textarea.dispatchEvent(new Event("input", { bubbles: true }));
+        document.getElementById("submit-moment").click();
+      })()
+    `);
+    await waitForValue(
+      cdp,
+      `document.getElementById("moments-composer-modal")
+        .getAttribute("aria-hidden") === "true"`,
+      "private Moment published",
+    );
+    const privatePersisted = await cdp.evaluate(`
+      (async () => {
+        const record = await window.PocketLabStorage.getAppData("moments.v1");
+        const moment = (record?.data?.moments || []).find(
+          (entry) =>
+            entry.content === ${JSON.stringify(PRIVATE_AUDIENCE_MOMENT)}
+        );
+        return {
+          visibleCharacterIds: moment?.visibleCharacterIds,
+          interactionCount: moment?.interactions?.length ?? -1
+        };
+      })()
+    `);
+    assert.deepEqual(privatePersisted, {
+      visibleCharacterIds: [],
+      interactionCount: 0,
+    });
+    await sleep(700);
+    assert.equal(
+      await cdp.evaluate(`globalThis.__momentsChatRequestCount`),
+      privateRequestStart,
+      "A user-only Moment must not call the model.",
+    );
+
+    await cdp.send("Page.reload", { ignoreCache: true });
+    await waitForValue(
+      cdp,
+      `Boolean(
+        window.PocketLabStorage &&
+        document.getElementById("bootstrap-status")?.classList.contains("is-hidden")
+      )`,
+      "refresh after audience Moments",
+      30000,
+    );
+    await unlockApp(cdp);
+    await openMoments(cdp);
+    await waitForValue(
+      cdp,
+      `[...document.querySelectorAll(".moment-content")].some(
+        (node) => node.textContent === ${JSON.stringify(AUDIENCE_MOMENT)}
+      ) && [...document.querySelectorAll(".moment-content")].some(
+        (node) => node.textContent === ${JSON.stringify(PRIVATE_AUDIENCE_MOMENT)}
+      )`,
+      "persisted audience Moments after refresh",
+    );
+    const persistedAudience = await cdp.evaluate(`
+      (async () => {
+        const record = await window.PocketLabStorage.getAppData("moments.v1");
+        const moments = record?.data?.moments || [];
+        const selected = moments.find(
+          (entry) => entry.content === ${JSON.stringify(AUDIENCE_MOMENT)}
+        );
+        const privateMoment = moments.find(
+          (entry) =>
+            entry.content === ${JSON.stringify(PRIVATE_AUDIENCE_MOMENT)}
+        );
+        return {
+          selectedAudience: selected?.visibleCharacterIds || [],
+          selectedInteractions:
+            (selected?.interactions || []).map(
+              (interaction) => interaction.characterId
+            ),
+          privateAudience: privateMoment?.visibleCharacterIds,
+          privateInteractions: privateMoment?.interactions?.length ?? -1
+        };
+      })()
+    `);
+    assert.deepEqual(persistedAudience, {
+      selectedAudience: [VISIBLE_AUDIENCE_CHARACTER_ID],
+      selectedInteractions: [VISIBLE_AUDIENCE_CHARACTER_ID],
+      privateAudience: [],
+      privateInteractions: 0,
+    });
+
+    await openPublishComposer(cdp);
+    assert.deepEqual(
+      await cdp.evaluate(`
+        (() => {
+          const inputs = [
+            ...document.querySelectorAll(
+              '#moments-audience-list input[type="checkbox"]'
+            )
+          ];
+          return {
+            checkedCount: inputs.filter((input) => input.checked).length,
+            summary:
+              document.getElementById(
+                "moments-audience-summary"
+              ).textContent
+          };
+        })()
+      `),
+      {
+        checkedCount: 4,
+        summary: "全部角色可见",
+      },
+    );
+    await cdp.evaluate(
+      `document.getElementById("cancel-moments-composer").click()`,
+    );
+    await waitForValue(
+      cdp,
+      `document.getElementById("moments-composer-modal")
+        .getAttribute("aria-hidden") === "true"`,
+      "audience composer close",
+    );
+
     await setViewport(cdp, 1280, 900, false);
     const desktopLayout = await cdp.evaluate(`
       (() => ({
@@ -1220,7 +1550,7 @@ async function run() {
       `Browser errors: ${cdp.errors.join(" | ")}`,
     );
     console.log(
-      `Moments browser tests passed. Screenshots: ${mobileScreenshot}, ${generationScreenshot}, ${desktopScreenshot}`,
+      `Moments browser tests passed. Screenshots: ${mobileScreenshot}, ${generationScreenshot}, ${audienceScreenshot}, ${desktopScreenshot}`,
     );
   } finally {
     if (cdp) cdp.close();

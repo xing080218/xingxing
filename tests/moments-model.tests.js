@@ -159,6 +159,63 @@ function runTests() {
     normalized.moments.find((moment) => moment.id === "one").authorName,
     "我",
   );
+  assert.equal(
+    normalized.moments.find((moment) => moment.id === "one")
+      .visibleCharacterIds,
+    null,
+    "Legacy Moments without an audience must remain visible to every character.",
+  );
+  assert.equal(
+    model.canCharacterViewMoment(
+      normalized.moments.find((moment) => moment.id === "one"),
+      "any-character",
+    ),
+    true,
+    "A missing audience must preserve the old all-characters behavior.",
+  );
+
+  const audienceMoment = model.createMoment("只让部分角色看到", {
+    id: "moment-audience",
+    now: 4100,
+    visibleCharacterIds: [
+      " character-a ",
+      "character-a",
+      "",
+      null,
+      42,
+      "character-b",
+    ],
+  });
+  assert.deepEqual(
+    audienceMoment.visibleCharacterIds,
+    ["character-a", "character-b"],
+    "Audience IDs must be trimmed and deduplicated.",
+  );
+  assert.equal(
+    model.canCharacterViewMoment(audienceMoment, "character-a"),
+    true,
+  );
+  assert.equal(
+    model.canCharacterViewMoment(audienceMoment, "character-c"),
+    false,
+  );
+  assert.equal(
+    model.canCharacterViewMoment(audienceMoment, ""),
+    false,
+    "Invalid character IDs must not be treated as visible.",
+  );
+
+  const userOnlyMoment = model.createMoment("仅自己可见", {
+    id: "moment-user-only",
+    now: 4200,
+    visibleCharacterIds: [],
+  });
+  assert.deepEqual(userOnlyMoment.visibleCharacterIds, []);
+  assert.equal(
+    model.canCharacterViewMoment(userOnlyMoment, "character-a"),
+    false,
+    "An empty audience must keep the Moment private from every character.",
+  );
 
   const characterMoment = model.createCharacterMoment(
     "角色自己发布的朋友圈",

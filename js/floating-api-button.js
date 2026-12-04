@@ -348,9 +348,16 @@
     if (isUnlocked) schedulePositionRender();
   }
 
+  function openApiProfiles() {
+    if (typeof state.options.openApiProfiles === "function") {
+      return state.options.openApiProfiles();
+    }
+    return openApiSettings();
+  }
+
   function openApiSettings() {
     if (typeof state.options.openApiSettings === "function") {
-      state.options.openApiSettings();
+      return state.options.openApiSettings();
     }
   }
 
@@ -362,7 +369,7 @@
       return;
     }
     if (state.elements.button.classList.contains("is-hidden")) return;
-    openApiSettings();
+    openApiProfiles();
   }
 
   function clearPressTimer(press) {
@@ -597,6 +604,7 @@
 
   window.PocketLabFloatingApiButton = {
     init,
+    openApiProfiles,
     openApiSettings,
     refreshPosition: schedulePositionRender,
   };

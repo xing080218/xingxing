@@ -159,6 +159,7 @@ const state = {
 const elements = {};
 let modelListUI = null;
 let apiProfilesUI = null;
+let floatingApiProfilePicker = null;
 let messageSaveChain = Promise.resolve();
 let characterSaveChain = Promise.resolve();
 let characterListRenderSequence = 0;
@@ -229,6 +230,7 @@ async function initializeApp() {
     cacheElements();
     initializeModelListUI();
     initializeApiProfilesUI();
+    initializeFloatingApiProfilePicker();
     bindEvents();
     window.PocketLabChatMessageActions.init({
       canOpen() {
@@ -282,6 +284,9 @@ async function initializeApp() {
     });
     if (window.PocketLabFloatingApiButton) {
       window.PocketLabFloatingApiButton.init({
+        openApiProfiles() {
+          return floatingApiProfilePicker?.open();
+        },
         openApiSettings() {
           showView("settings", { settingsPage: "api" });
         },
@@ -587,6 +592,23 @@ function initializeApiProfilesUI() {
     },
   });
   apiProfilesUI.init();
+}
+
+function initializeFloatingApiProfilePicker() {
+  const pickerModule = window.PocketLabFloatingApiProfilePicker;
+  if (!pickerModule || typeof pickerModule.create !== "function") {
+    throw new Error("API 配置档案选择器没有加载。");
+  }
+
+  floatingApiProfilePicker = pickerModule.create({
+    apiProfilesUI,
+    showToast,
+    formatError: describeApiStorageError,
+    onManageApiSettings() {
+      showView("settings", { settingsPage: "api" });
+    },
+  });
+  floatingApiProfilePicker.init();
 }
 
 function getApiFormData() {

@@ -74,6 +74,8 @@ const icons = {
   'rotate-ccw': '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>',
   'refresh-cw':
     '<path d="M21 12a9 9 0 0 0-15.5-6.2L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15.5 6.2L21 16"/><path d="M16 16h5v5"/>',
+  'api-arrows':
+    '<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>',
   ellipsis:
     '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
   'ellipsis-vertical':
@@ -107,6 +109,7 @@ const settingsPageTitles = {
   menu: "设置",
   lock: "锁屏设置",
   api: "API 模型配置",
+  "floating-api": "API 悬浮按钮",
   backup: "导入，导出备份",
 };
 
@@ -156,6 +159,7 @@ const state = {
 const elements = {};
 let modelListUI = null;
 let apiProfilesUI = null;
+let floatingApiProfilePicker = null;
 let messageSaveChain = Promise.resolve();
 let characterSaveChain = Promise.resolve();
 let characterListRenderSequence = 0;
@@ -226,6 +230,7 @@ async function initializeApp() {
     cacheElements();
     initializeModelListUI();
     initializeApiProfilesUI();
+    initializeFloatingApiProfilePicker();
     bindEvents();
     window.PocketLabChatMessageActions.init({
       canOpen() {
@@ -277,6 +282,17 @@ async function initializeApp() {
     window.PocketLabLockScreen.init({
       backgroundUrl: window.PocketLabBeautify.getBackgroundUrl("lock"),
     });
+    if (window.PocketLabFloatingApiButton) {
+      window.PocketLabFloatingApiButton.init({
+        openApiProfiles() {
+          return floatingApiProfilePicker?.open();
+        },
+        openApiSettings() {
+          showView("settings", { settingsPage: "api" });
+        },
+        onStorageError: reportStorageError,
+      });
+    }
     updateClock();
     setInterval(updateClock, 1000);
     renderChat();
@@ -359,11 +375,13 @@ function cacheElements() {
     "settings-menu",
     "settings-lock-section",
     "settings-api-section",
+    "settings-floating-api-section",
     "settings-beautify-section",
     "settings-backup-section",
     "settings-guide-section",
     "settings-lock-page",
     "settings-api-page",
+    "settings-floating-api-page",
     "settings-backup-page",
     "guide-back",
     "guide-go-settings",
@@ -576,6 +594,23 @@ function initializeApiProfilesUI() {
   apiProfilesUI.init();
 }
 
+function initializeFloatingApiProfilePicker() {
+  const pickerModule = window.PocketLabFloatingApiProfilePicker;
+  if (!pickerModule || typeof pickerModule.create !== "function") {
+    throw new Error("API 配置档案选择器没有加载。");
+  }
+
+  floatingApiProfilePicker = pickerModule.create({
+    apiProfilesUI,
+    showToast,
+    formatError: describeApiStorageError,
+    onManageApiSettings() {
+      showView("settings", { settingsPage: "api" });
+    },
+  });
+  floatingApiProfilePicker.init();
+}
+
 function getApiFormData() {
   return {
     profileName: elements["api-profile-name"]?.value || "",
@@ -710,6 +745,9 @@ function bindEvents() {
   );
   elements["settings-api-section"].addEventListener("click", () =>
     showSettingsPage("api"),
+  );
+  elements["settings-floating-api-section"].addEventListener("click", () =>
+    showSettingsPage("floating-api"),
   );
   elements["settings-beautify-section"].addEventListener("click", () =>
     showView("beautify"),
@@ -1056,7 +1094,7 @@ function showSettingsPage(pageName, options = {}) {
       section.setAttribute("aria-hidden", String(!isMenu));
     });
 
-  ["lock", "api", "backup"].forEach((name) => {
+  ["lock", "api", "floating-api", "backup"].forEach((name) => {
     const page = elements[`settings-${name}-page`];
     const isCurrent = resolvedPage === name;
     page.classList.toggle("is-hidden", !isCurrent);

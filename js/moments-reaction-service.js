@@ -135,8 +135,17 @@
     }
 
     async function reactToMomentInternal(momentId) {
-      const characters = await storage.listCharacters();
-      const { data, moment } = await getMomentOrThrow(momentId);
+      const [charactersValue, { data, moment }] = await Promise.all([
+        storage.listCharacters(),
+        getMomentOrThrow(momentId),
+      ]);
+      const characters = (
+        Array.isArray(charactersValue) ? charactersValue : []
+      ).filter(
+        (character) =>
+          character?.id &&
+          model.canCharacterViewMoment(moment, character.id),
+      );
       const existingIds = new Set(
         moment.interactions.map((interaction) => interaction.characterId),
       );
@@ -202,6 +211,13 @@
       if (!interaction) {
         throw new Error("要重试的角色互动已经不存在。");
       }
+      if (!model.canCharacterViewMoment(moment, characterId)) {
+        throw createFailure(
+          "该角色看不到这条朋友圈",
+          "发布时没有允许这个角色查看，因此不能生成或重试点赞评论。",
+          "如果希望该角色参与互动，请重新发布朋友圈并勾选这个角色。",
+        );
+      }
       if (interaction.status !== model.INTERACTION_STATUS.FAILED) {
         throw new Error("只有失败的角色互动可以重试。");
       }
@@ -240,6 +256,13 @@
             "角色资料已删除",
             `“${interaction.characterName || "这个角色"}”已经不在角色列表中，无法生成点赞和评论。`,
             "重新添加该角色后，再发布新的朋友圈；这条旧互动可以保留或忽略。",
+          );
+        }
+        if (!model.canCharacterViewMoment(moment, characterId)) {
+          throw createFailure(
+            "该角色看不到这条朋友圈",
+            "这条朋友圈的可见范围不包含该角色，因此没有请求模型。",
+            "如果希望该角色参与互动，请重新发布朋友圈并勾选这个角色。",
           );
         }
 

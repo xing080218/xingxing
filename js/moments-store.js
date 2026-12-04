@@ -78,7 +78,11 @@
     });
   }
 
-  function publish(content, photosValue = []) {
+  function publish(
+    content,
+    photosValue = [],
+    visibleCharacterIds = null,
+  ) {
     return enqueue(async () => {
       const photos = normalizePhotos(photosValue);
       const validation = model.validateMoment(
@@ -107,6 +111,7 @@
         const data = await readStoredData();
         const moment = model.createMoment(validation.content, {
           imageIds: validation.imageIds,
+          visibleCharacterIds,
           now,
         });
         const nextData = model.addMoment(data, moment);

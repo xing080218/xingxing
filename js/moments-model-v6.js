@@ -12,7 +12,7 @@
   }
 })(typeof globalThis !== "undefined" ? globalThis : this, () => {
   const APP_DATA_ID = "moments.v1";
-  const VERSION = 6;
+  const VERSION = 7;
   const MAX_CONTENT_LENGTH = 2000;
   const MAX_IMAGE_COUNT = 9;
   const MAX_COMMENT_LENGTH = 600;
@@ -110,6 +110,19 @@
 
   function normalizeImageIds(value) {
     return normalizeUniqueImageIds(value, MAX_IMAGE_COUNT);
+  }
+
+  function normalizeVisibleCharacterIds(value) {
+    if (!Array.isArray(value)) return null;
+    const seen = new Set();
+    const ids = [];
+    value.forEach((item) => {
+      const id = normalizeStableId(item);
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+      ids.push(id);
+    });
+    return ids;
   }
 
   function normalizeImageResourceIds(value) {
@@ -350,6 +363,9 @@
           : "",
       content: normalizeContent(source.content),
       imageIds: normalizeImageIds(source.imageIds),
+      visibleCharacterIds: normalizeVisibleCharacterIds(
+        source.visibleCharacterIds,
+      ),
       createdAt: normalizeTimestamp(source.createdAt, now),
       updatedAt: normalizeTimestamp(source.updatedAt, now),
     };
@@ -502,10 +518,25 @@
       authorAvatarId: "",
       content: validation.content,
       imageIds: validation.imageIds,
+      visibleCharacterIds: normalizeVisibleCharacterIds(
+        options.visibleCharacterIds,
+      ),
       createdAt: now,
       updatedAt: now,
       interactions: [],
     };
+  }
+
+  function canCharacterViewMoment(moment, characterId) {
+    const normalizedCharacterId = normalizeStableId(characterId);
+    if (!normalizedCharacterId) return false;
+    const visibleCharacterIds = normalizeVisibleCharacterIds(
+      moment?.visibleCharacterIds,
+    );
+    return (
+      visibleCharacterIds === null ||
+      visibleCharacterIds.includes(normalizedCharacterId)
+    );
   }
 
   function createCharacterMoment(value, character, options = {}) {
@@ -990,12 +1021,14 @@
     normalizeContent,
     normalizeImageIds,
     normalizeImageResourceIds,
+    normalizeVisibleCharacterIds,
     normalizeComment,
     normalizeReply,
     normalizeReplies,
     validateContent,
     validateMoment,
     validateReply,
+    canCharacterViewMoment,
     normalizeInteraction,
     normalizeInteractions,
     isCharacterAuthorThread,

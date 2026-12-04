@@ -79,36 +79,54 @@
 }
 
 .floating-api-button:not(.has-image) {
-  flex-direction: column;
-  min-width: 78px;
-  padding: 7px 12px;
-  gap: 3px;
+  display: inline-grid;
+  grid-template-columns: 34px minmax(86px, 124px);
+  grid-template-rows: auto auto;
+  align-items: center;
+  justify-items: start;
+  min-width: 88px;
+  padding: 7px 12px 7px 8px;
+  column-gap: 8px;
+  row-gap: 2px;
 }
 
 .floating-api-button-default {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
+  display: contents;
   white-space: nowrap;
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
 }
 
 .floating-api-button-default[hidden] {
   display: none;
 }
 
-.floating-api-button-default svg {
-  width: 21px;
-  height: 21px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.floating-api-button:not(.has-image)
+  .floating-api-button-default[hidden] {
+  display: none;
+}
+
+.floating-api-button-default-avatar {
+  display: block;
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #ffffff;
+  object-fit: cover;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.28);
+  pointer-events: none;
+}
+
+.floating-api-button-default-label {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: end;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: 0.04em;
+  text-align: left;
 }
 
 .floating-api-button-profile-name {
@@ -124,6 +142,15 @@
   text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.floating-api-button:not(.has-image) .floating-api-button-profile-name {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: stretch;
+  align-self: start;
+  max-width: 124px;
+  text-align: left;
 }
 
 .floating-api-button.has-image .floating-api-button-profile-name {

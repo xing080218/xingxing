@@ -155,6 +155,7 @@ const state = {
 
 const elements = {};
 let modelListUI = null;
+let apiProfilesUI = null;
 let messageSaveChain = Promise.resolve();
 let characterSaveChain = Promise.resolve();
 let characterListRenderSequence = 0;
@@ -224,6 +225,7 @@ async function initializeApp() {
     hydrateIcons();
     cacheElements();
     initializeModelListUI();
+    initializeApiProfilesUI();
     bindEvents();
     window.PocketLabChatMessageActions.init({
       canOpen() {
@@ -440,6 +442,14 @@ function cacheElements() {
     "local-data-status-message",
     "local-data-status-next",
     "api-form",
+    "api-profile-panel-title",
+    "api-profile-select",
+    "api-profile-name",
+    "api-profile-count",
+    "api-profile-feedback",
+    "new-api-profile",
+    "save-api-profile",
+    "delete-api-profile",
     "api-provider",
     "api-url",
     "api-key",
@@ -502,11 +512,19 @@ function initializeModelListUI() {
     showToast,
     hydrateIcons,
     onBeforeRequest() {
-      return saveSettings({
-        hideResult: true,
-        feedbackMessage:
-          "API 配置已保存在当前浏览器，正在获取服务商提供的模型列表。",
-      });
+      const result = apiProfilesUI?.ensureSaved(getApiFormData());
+      if (result?.error) {
+        setApiStorageFeedback(
+          "error",
+          describeApiStorageError(result.error, "保存 API 配置"),
+        );
+        return result.error;
+      }
+      setApiStorageFeedback(
+        "success",
+        "API 配置已保存在当前浏览器，正在获取服务商提供的模型列表。",
+      );
+      return null;
     },
     onRequestSucceeded({ settingsSaveError }) {
       if (!settingsSaveError) {
@@ -519,6 +537,7 @@ function initializeModelListUI() {
     onModelInput() {
       saveSettings({
         hideResult: true,
+        reason: "edit-model",
         feedbackMessage:
           "模型名已自动保存在当前浏览器。修改后，请重新点击“连接测试”。",
       });
@@ -526,6 +545,7 @@ function initializeModelListUI() {
     onModelSelected() {
       saveSettings({
         hideResult: true,
+        reason: "edit-model",
         feedbackMessage:
           "所选模型名已保存在当前浏览器。修改配置后，请重新点击“连接测试”。",
       });
@@ -533,6 +553,108 @@ function initializeModelListUI() {
     onBusyChange: syncSettingsRequestControls,
   });
   modelListUI.init();
+}
+
+function initializeApiProfilesUI() {
+  const apiProfilesUIModule = window.PocketLabApiProfilesUI;
+  if (
+    !apiProfilesUIModule ||
+    typeof apiProfilesUIModule.create !== "function"
+  ) {
+    throw new Error("API 配置档案界面组件没有加载。");
+  }
+
+  apiProfilesUI = apiProfilesUIModule.create({
+    getFormData: getApiFormData,
+    setFormData: setApiFormData,
+    showToast,
+    formatError: describeApiStorageError,
+    onProfileChanged(change) {
+      handleApiProfileChanged(change);
+    },
+  });
+  apiProfilesUI.init();
+}
+
+function getApiFormData() {
+  return {
+    profileName: elements["api-profile-name"]?.value || "",
+    apiProvider: window.PocketLabSettings.normalizeApiProvider(
+      elements["api-provider"]?.value,
+    ),
+    endpoint: elements["api-url"]?.value || "",
+    apiUrl: elements["api-url"]?.value || "",
+    modelName: elements["model-name"]?.value || "",
+    apiKey: elements["api-key"]?.value || "",
+  };
+}
+
+function setApiFormData(value = {}) {
+  const source = value && typeof value === "object" ? value : {};
+  elements["api-profile-name"].value = source.profileName || "新配置";
+  elements["api-provider"].value =
+    window.PocketLabSettings.normalizeApiProvider(source.apiProvider);
+  elements["api-url"].value = source.endpoint || source.apiUrl || "";
+  elements["api-key"].value = source.apiKey || "";
+  elements["model-name"].value = source.modelName || "";
+  ["api-url", "api-key", "model-name"].forEach(clearFieldError);
+  resetApiKeyVisibility();
+}
+
+function handleApiProfileChanged({
+  profile = null,
+  reason = "",
+  connected = false,
+} = {}) {
+  const shouldResetModelList = [
+    "restore",
+    "switch",
+    "delete",
+    "clear",
+    "draft",
+  ].includes(reason);
+  if (shouldResetModelList) invalidateModelListSession();
+  hideConnectionTestResult();
+
+  state.connected = Boolean(connected) && isApiFormComplete();
+  updateConnectionUI();
+
+  if (reason === "switch") {
+    setApiStorageFeedback(
+      "success",
+      `已切换到“${profile?.name || "所选配置"}”。后续聊天、短信和朋友圈会使用这套档案，请重新连接测试。`,
+    );
+  } else if (reason === "manual-save") {
+    setApiStorageFeedback(
+      "success",
+      `配置档案“${profile?.name || "当前配置"}”已保存。修改连接配置后，请重新点击“连接测试”。`,
+    );
+  } else if (reason === "delete") {
+    setApiStorageFeedback(
+      profile ? "success" : "",
+      profile
+        ? `已删除旧档案，当前切换到“${profile.name}”。请重新连接测试。`
+        : "全部 API 配置档案已删除，请填写一套新配置。",
+    );
+  } else if (reason === "clear") {
+    setApiStorageFeedback(
+      "success",
+      "当前浏览器保存的全部 API 配置档案和连接状态已清除。",
+    );
+  } else if (reason === "draft") {
+    setApiStorageFeedback(
+      "",
+      "新配置尚未保存。填写完成后点击“保存当前修改”，再连接测试即可使用。",
+    );
+  }
+}
+
+function isApiFormComplete() {
+  return Boolean(
+    elements["api-url"].value.trim() &&
+      elements["api-key"].value.trim() &&
+      elements["model-name"].value.trim(),
+  );
 }
 
 function bindEvents() {
@@ -1060,16 +1182,14 @@ function updateClock() {
 }
 
 async function restoreSettings() {
+  apiProfilesUI.applyActiveProfile({
+    reason: "restore",
+    quiet: true,
+  });
   const settings = window.PocketLabSettings.readApiSettings();
   modelListUI?.reset?.();
-  elements["api-provider"].value = window.PocketLabSettings.normalizeApiProvider(
-    settings.apiProvider,
-  );
-  elements["api-url"].value = settings.apiUrl;
-  elements["model-name"].value = settings.modelName;
-  elements["api-key"].value = settings.apiKey;
   state.connected =
-    settings.connected && Boolean(settings.apiUrl && settings.modelName && settings.apiKey);
+    settings.connected && isApiFormComplete();
   let storageError = settings.storageError;
   if (!state.connected && settings.connected) {
     storageError =
@@ -1085,7 +1205,7 @@ async function restoreSettings() {
   } else if (state.connected) {
     setApiStorageFeedback(
       "success",
-      "已恢复当前浏览器保存的 API 配置和连接状态，刷新后无需重新填写。",
+      `已恢复配置档案“${settings.profileName || "当前配置"}”和连接状态。`,
     );
   } else if (
     settings.apiUrl ||
@@ -1094,12 +1214,12 @@ async function restoreSettings() {
   ) {
     setApiStorageFeedback(
       "success",
-      "已恢复当前浏览器保存的 API 配置；配置有变化时请重新连接测试。",
+      `已恢复配置档案“${settings.profileName || "当前配置"}”；配置有变化时请重新连接测试。`,
     );
   } else {
     setApiStorageFeedback(
       "",
-      "填写后会自动保存在当前浏览器，刷新页面仍会保留。",
+      "还没有保存 API 配置。填写后可新建一套档案，并在需要时快速切换。",
     );
   }
 }
@@ -1344,12 +1464,14 @@ function saveSettings(options = {}) {
     typeof options.feedbackMessage === "string"
       ? options.feedbackMessage
       : "API 配置已保存在当前浏览器，刷新页面后仍会保留。";
-  const error = window.PocketLabSettings.saveApiSettings({
-    apiProvider: elements["api-provider"].value,
-    apiUrl: elements["api-url"].value,
-    modelName: elements["model-name"].value,
-    apiKey: elements["api-key"].value,
+  const result = apiProfilesUI.save(getApiFormData(), {
+    createIfDraft: Boolean(options.createIfDraft),
+    applyForm: false,
+    notify: true,
+    announce: false,
+    reason: options.reason || "autosave",
   });
+  const error = result?.error || null;
 
   state.connected = false;
   updateConnectionUI();
@@ -1365,6 +1487,14 @@ function saveSettings(options = {}) {
     return error;
   }
 
+  if (result?.skipped) {
+    setApiStorageFeedback(
+      "",
+      "新配置尚未保存。填写完成后点击“保存当前修改”，或直接点击“连接测试”。",
+    );
+    return null;
+  }
+
   setApiStorageFeedback("success", feedbackMessage);
   return null;
 }
@@ -1373,6 +1503,7 @@ function handleApiProviderChange() {
   invalidateModelListSession();
   saveSettings({
     hideResult: true,
+    reason: "edit-provider",
     feedbackMessage:
       "接口架构已保存。请确认服务商文档对应的接口地址和模型名，然后重新点击“连接测试”。",
   });
@@ -1383,6 +1514,7 @@ function handleApiSettingsInput(event) {
   invalidateModelListSession();
   saveSettings({
     hideResult: true,
+    reason: "edit-connection",
     feedbackMessage:
       "配置已自动保存在当前浏览器。修改配置后，请重新点击“连接测试”。",
   });
@@ -1396,6 +1528,7 @@ function syncSettingsRequestControls() {
   modelListUI?.syncControls?.();
   const connectionBusy = state.isTestingConnection;
   const anyBusy = connectionBusy || Boolean(modelListUI?.isBusy?.());
+  apiProfilesUI?.setBusy(anyBusy);
 
   [elements["test-connection"], elements["clear-api-settings"]].forEach(
     (control) => {
@@ -1408,7 +1541,7 @@ function syncSettingsRequestControls() {
     elements["api-key"],
     elements["toggle-key"],
   ].forEach((control) => {
-    if (control) control.disabled = connectionBusy;
+    if (control) control.disabled = anyBusy;
   });
 }
 
@@ -1416,40 +1549,28 @@ function handleClearApiSettings() {
   if (state.isTestingConnection || modelListUI?.isBusy?.()) {
     return;
   }
-  const confirmed = window.confirm(
-    "确定清除当前浏览器保存的接口地址、API Key、模型名和连接状态吗？",
-  );
-  if (!confirmed) return;
-
-  const error = window.PocketLabSettings.clearApiSettings();
-  if (error) {
+  const result = apiProfilesUI.clearAllProfiles();
+  if (result?.canceled) return;
+  if (result?.error) {
     setApiStorageFeedback(
       "error",
-      describeApiStorageError(error, "清除已保存的 API 配置"),
+      describeApiStorageError(result.error, "清除已保存的 API 配置档案"),
     );
     showToast("API 配置没有清除，请查看设置页提示。");
     return;
   }
 
-  elements["api-url"].value = "";
-  elements["api-key"].value = "";
-  elements["model-name"].value = "";
-  elements["api-provider"].value = window.PocketLabSettings.defaultApiProvider;
   modelListUI?.reset?.();
-  elements["api-key"].type = "password";
-  elements["toggle-key"].setAttribute("aria-label", "显示 API Key");
-  elements["toggle-key"].innerHTML = '<span data-icon="eye"></span>';
-  hydrateIcons();
+  resetApiKeyVisibility();
   ["api-url", "api-key", "model-name"].forEach(clearFieldError);
   state.connected = false;
   updateConnectionUI();
   hideConnectionTestResult();
   setApiStorageFeedback(
     "success",
-    "当前浏览器保存的 API 配置和连接状态已清除。",
+    "当前浏览器保存的全部 API 配置档案和连接状态已清除。",
   );
-  showToast("已清除保存的 API 配置。");
-  elements["api-url"].focus();
+  elements["api-profile-name"].focus();
 }
 
 function setApiStorageFeedback(kind, message) {
@@ -4943,6 +5064,13 @@ function updateConnectionUI() {
   updateChatConnectionUI();
 }
 
+function resetApiKeyVisibility() {
+  elements["api-key"].type = "password";
+  elements["toggle-key"].setAttribute("aria-label", "显示 API Key");
+  elements["toggle-key"].innerHTML = '<span data-icon="eye"></span>';
+  hydrateIcons();
+}
+
 function toggleKeyVisibility() {
   const isPassword = elements["api-key"].type === "password";
   elements["api-key"].type = isPassword ? "text" : "password";
@@ -5107,18 +5235,37 @@ async function handleConnectionTest(event) {
     return;
   }
 
-  const apiUrl = elements["api-url"].value.trim();
-  const apiKey = elements["api-key"].value.trim();
-  const modelName = elements["model-name"].value.trim();
-  const apiProvider = window.PocketLabSettings.normalizeApiProvider(
-    elements["api-provider"].value,
-  );
+  const savedResult = apiProfilesUI.ensureSaved(getApiFormData());
+  if (!savedResult?.profile || savedResult.error) {
+    const error =
+      savedResult?.error ||
+      new Error("API 配置档案没有保存成功。");
+    state.connected = false;
+    updateConnectionUI();
+    setApiStorageFeedback(
+      "error",
+      describeApiStorageError(error, "保存 API 配置档案"),
+    );
+    showResultError(
+      "API 配置保存失败",
+      describeApiStorageError(error, "保存 API 配置档案"),
+      "允许浏览器保存本地数据，退出无痕或受限模式，并确认存储空间充足后重试。",
+    );
+    return;
+  }
+
+  const {
+    provider: apiProvider,
+    endpoint: apiUrl,
+    apiKey,
+    modelName,
+  } = savedResult.profile;
   modelListUI?.cancel?.();
   modelListUI?.close?.();
-  const settingsSaveError = saveSettings({
-    feedbackMessage:
-      "配置已保存在当前浏览器，正在验证并保存连接状态。",
-  });
+  setApiStorageFeedback(
+    "success",
+    `配置档案“${savedResult.profile.name}”已保存在当前浏览器，正在验证连接。`,
+  );
   setLoading(true);
   showTestingResult();
 
@@ -5140,27 +5287,19 @@ async function handleConnectionTest(event) {
 
     if (response.ok && payload.ok) {
       state.connected = true;
-      const connectionStorageError = window.PocketLabSettings.setConnected(
-        settingsSaveError ? false : true,
-      );
+      const connectionStorageError =
+        window.PocketLabSettings.setConnected(true);
       updateConnectionUI();
       showResultSuccess(payload);
-      if (settingsSaveError) {
-        setApiStorageFeedback(
-          "error",
-          `${describeApiStorageError(settingsSaveError, "保存 API 配置")}模型本次已连通，但刷新后配置可能丢失。`,
-        );
-      } else {
-        setApiStorageFeedback(
-          connectionStorageError ? "error" : "success",
-          connectionStorageError
-            ? describeApiStorageError(
-                connectionStorageError,
-                "保存连接成功状态",
-              )
-            : "连接成功，API 配置和连接状态都已保存在当前浏览器，刷新后仍会保留。",
-        );
-      }
+      setApiStorageFeedback(
+        connectionStorageError ? "error" : "success",
+        connectionStorageError
+          ? describeApiStorageError(
+              connectionStorageError,
+              "保存连接成功状态",
+            )
+          : `连接成功，配置档案“${savedResult.profile.name}”和连接状态都已保存在当前浏览器。`,
+      );
     } else {
       state.connected = false;
       const connectionStorageError =
@@ -5173,12 +5312,7 @@ async function handleConnectionTest(event) {
         error.nextStep,
         response.status,
       );
-      if (settingsSaveError) {
-        setApiStorageFeedback(
-          "error",
-          describeApiStorageError(settingsSaveError, "保存 API 配置"),
-        );
-      } else if (connectionStorageError) {
+      if (connectionStorageError) {
         setApiStorageFeedback(
           "error",
           describeApiStorageError(
@@ -5189,7 +5323,7 @@ async function handleConnectionTest(event) {
       } else {
         setApiStorageFeedback(
           "success",
-          "连接测试未通过，但接口地址、API Key 和模型名仍保存在当前浏览器，修正后可直接重试。",
+          `连接测试未通过，但配置档案“${savedResult.profile.name}”仍保存在当前浏览器，修正后可直接重试。`,
         );
       }
     }
@@ -5214,12 +5348,7 @@ async function handleConnectionTest(event) {
         `刷新 ${window.location.origin} 后重试；如果页面本身仍能打开，先检查后端服务状态，不要反复重新填写 API Key。`,
       );
     }
-    if (settingsSaveError) {
-      setApiStorageFeedback(
-        "error",
-        describeApiStorageError(settingsSaveError, "保存 API 配置"),
-      );
-    } else if (connectionStorageError) {
+    if (connectionStorageError) {
       setApiStorageFeedback(
         "error",
         describeApiStorageError(
@@ -5230,7 +5359,7 @@ async function handleConnectionTest(event) {
     } else {
       setApiStorageFeedback(
         "success",
-        "连接测试未完成，但接口地址、API Key 和模型名仍保存在当前浏览器，检查网络后可直接重试。",
+        `连接测试未完成，但配置档案“${savedResult.profile.name}”仍保存在当前浏览器，检查网络后可直接重试。`,
       );
     }
   } finally {

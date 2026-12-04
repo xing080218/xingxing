@@ -391,6 +391,15 @@
 
       const settingsSaveError =
         options.onBeforeRequest?.(normalizedConfig) || null;
+      if (settingsSaveError) {
+        const failure = normalizeError(settingsSaveError);
+        setFeedback(
+          "error",
+          `${FAILURE_PREFIX} ${failure.title}：${failure.message} 下一步：${failure.nextStep}`,
+        );
+        options.showToast?.(FAILURE_PREFIX);
+        return;
+      }
       cancel();
       const requestId = state.requestId;
       const controller =

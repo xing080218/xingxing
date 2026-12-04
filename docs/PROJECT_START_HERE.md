@@ -320,6 +320,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\provider-timeout
 ### API 配置持久化
 
 - API 地址、模型名、API Key 和连接状态必须刷新后保留在同一个浏览器与同一个网址，修改任一字段后旧连接状态失效，设置页提供统一清除入口。
+- API 档案使用 `localStorage` 保存多套配置和当前档案编号；所有模型请求只读取当前档案。API Key 不进入备份、导出、日志或提交。
 - API Key 不得写入备份、日志、导出、测试或提交；存储异常时先保留原配置并显示原因，不要把重新填写或重新连接作为默认排查方式。
 
 ### 超时语义

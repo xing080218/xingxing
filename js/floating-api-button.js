@@ -4,6 +4,8 @@
   const EDGE_PADDING = 10;
   const LONG_PRESS_MS = 360;
   const POINTER_MOVE_TOLERANCE = 10;
+  const PROFILE_CHANGED_EVENT = "pocket-lab-api-profile-changed";
+  const EMPTY_PROFILE_LABEL = "未选择 API 配置";
 
   const state = {
     initialized: false,
@@ -33,6 +35,38 @@
       throw new Error(`API 悬浮按钮缺少页面元素：${id}`);
     }
     return element;
+  }
+
+  function getActiveProfileName() {
+    try {
+      const profileName = String(
+        window.PocketLabApiProfiles?.getState?.()?.activeProfile?.name || "",
+      ).trim();
+      return profileName || EMPTY_PROFILE_LABEL;
+    } catch {
+      return EMPTY_PROFILE_LABEL;
+    }
+  }
+
+  function renderProfileName() {
+    if (!state.elements.button || !state.elements.preview) return;
+    const profileName = getActiveProfileName();
+    [state.elements.button, state.elements.preview].forEach((button) => {
+      const label = button.querySelector(
+        ".floating-api-button-profile-name",
+      );
+      if (!label) return;
+      label.textContent = profileName;
+      label.title = profileName;
+    });
+    state.elements.button.setAttribute(
+      "aria-label",
+      `当前 API 配置：${profileName}。点击切换配置`,
+    );
+    state.elements.button.title =
+      `当前 API 配置：${profileName}。短按切换配置；长按拖动`;
+    state.elements.preview.title = `当前 API 配置：${profileName}`;
+    schedulePositionRender();
   }
 
   function clearTimer(timer) {
@@ -345,7 +379,10 @@
     );
     state.elements.button.tabIndex = isUnlocked ? 0 : -1;
     if (!isUnlocked) cancelPress(false);
-    if (isUnlocked) schedulePositionRender();
+    if (isUnlocked) {
+      renderProfileName();
+      schedulePositionRender();
+    }
   }
 
   function openApiProfiles() {
@@ -369,6 +406,7 @@
       return;
     }
     if (state.elements.button.classList.contains("is-hidden")) return;
+    renderProfileName();
     openApiProfiles();
   }
 
@@ -500,9 +538,13 @@
   }
 
   function handleStorageEvent(event) {
-    const keys = Object.values(
+    const floatingKeys = Object.values(
       window.PocketLabFloatingApiButtonStore.keys,
     );
+    const profileKeys = Object.values(
+      window.PocketLabApiProfiles?.keys || {},
+    );
+    const keys = [...floatingKeys, ...profileKeys];
     if (event.key !== null && !keys.includes(event.key)) return;
     const restored =
       window.PocketLabFloatingApiButtonStore.readSettings();
@@ -513,6 +555,7 @@
     };
     restoreControls(state.settings);
     renderImages();
+    renderProfileName();
     renderButtonPosition();
     if (restored.storageError) {
       reportStorageError(restored.storageError, "同步悬浮按钮设置");
@@ -542,6 +585,8 @@
     state.elements.scale.addEventListener("input", handleScaleInput);
     state.elements.scale.addEventListener("change", saveScale);
     window.addEventListener("storage", handleStorageEvent);
+    window.addEventListener(PROFILE_CHANGED_EVENT, renderProfileName);
+    window.addEventListener("pageshow", renderProfileName);
     window.addEventListener("resize", schedulePositionRender);
     window.visualViewport?.addEventListener(
       "resize",
@@ -581,6 +626,7 @@
     restoreControls(state.settings);
     bindEvents();
     renderImages();
+    renderProfileName();
     updateButtonVisibility();
 
     const lockScreen = byId("lock-screen");
@@ -606,6 +652,7 @@
     init,
     openApiProfiles,
     openApiSettings,
+    refreshProfileName: renderProfileName,
     refreshPosition: schedulePositionRender,
   };
 })();

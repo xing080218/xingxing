@@ -16,8 +16,10 @@
   width: auto;
   min-width: 88px;
   min-height: 44px;
+  max-width: 250px;
   margin: 0;
   padding: 9px 15px;
+  gap: 9px;
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 999px;
   background: #101518;
@@ -76,34 +78,90 @@
     0 4px 12px rgba(12, 29, 39, 0.26);
 }
 
-.floating-api-button-default {
-  display: inline-flex;
+.floating-api-button:not(.has-image) {
+  display: inline-grid;
+  grid-template-columns: 34px minmax(86px, 124px);
+  grid-template-rows: auto auto;
   align-items: center;
-  justify-content: center;
-  gap: 7px;
+  justify-items: start;
+  min-width: 88px;
+  padding: 7px 12px 7px 8px;
+  column-gap: 8px;
+  row-gap: 2px;
+}
+
+.floating-api-button-default {
+  display: contents;
   white-space: nowrap;
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
 }
 
 .floating-api-button-default[hidden] {
   display: none;
 }
 
-.floating-api-button-default svg {
-  width: 21px;
-  height: 21px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.floating-api-button:not(.has-image)
+  .floating-api-button-default[hidden] {
+  display: none;
+}
+
+.floating-api-button-default-avatar {
+  display: block;
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #ffffff;
+  object-fit: cover;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.28);
+  pointer-events: none;
+}
+
+.floating-api-button-default-label {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: end;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: 0.04em;
+  text-align: left;
+}
+
+.floating-api-button-profile-name {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 124px;
+  overflow: hidden;
+  color: rgba(255, 255, 255, 0.76);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.floating-api-button:not(.has-image) .floating-api-button-profile-name {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: stretch;
+  align-self: start;
+  max-width: 124px;
+  text-align: left;
+}
+
+.floating-api-button.has-image .floating-api-button-profile-name {
+  max-width: 142px;
+  font-size: 10px;
 }
 
 .floating-api-button-image {
   display: block;
+  flex: 0 1 auto;
+  min-width: 0;
   width: auto;
   height: auto;
   max-width: min(190px, calc(100vw - 44px));
@@ -118,10 +176,23 @@
 .floating-api-button.has-image {
   min-width: 44px;
   min-height: 44px;
-  padding: 0;
+  padding: 2px;
   border-color: transparent;
   background: transparent;
   box-shadow: none;
+}
+
+.floating-api-button.has-image .floating-api-button-profile-name {
+  flex: 0 1 142px;
+  padding: 6px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  background: rgba(16, 21, 24, 0.78);
+  box-shadow: 0 6px 18px rgba(12, 29, 39, 0.22);
+  color: #ffffff;
+  line-height: 1.15;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
 }
 
 .floating-api-button.has-image:hover,
@@ -129,6 +200,16 @@
   border-color: transparent;
   background: transparent;
   box-shadow: none;
+}
+
+@media (max-width: 350px) {
+  .floating-api-button {
+    max-width: 205px;
+  }
+
+  .floating-api-button.has-image .floating-api-button-profile-name {
+    flex-basis: 118px;
+  }
 }
 
 .floating-api-settings {

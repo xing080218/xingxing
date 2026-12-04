@@ -37,6 +37,7 @@ const PLACEHOLDER_PROFILES = [
     modelName: "placeholder-model-two",
   },
 ];
+const RENAMED_PROFILE_NAME = "测试配置二 · 晚间聊天";
 
 const sleep = (milliseconds) =>
   new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -311,9 +312,30 @@ async function readButtonState(cdp) {
       const screen = document.getElementById("phone-screen");
       const image = button.querySelector(".floating-api-button-image");
       const defaultLayer = button.querySelector(".floating-api-button-default");
+      const avatar = button.querySelector(".floating-api-button-default-avatar");
+      const apiLabel = button.querySelector(".floating-api-button-default-label");
+      const profileName = button.querySelector(".floating-api-button-profile-name");
+      const previewButton = document.getElementById("floating-api-preview-button");
+      const previewAvatar = previewButton.querySelector(
+        ".floating-api-button-default-avatar",
+      );
+      const previewProfileName = document
+        .getElementById("floating-api-preview-button")
+        .querySelector(".floating-api-button-profile-name");
       const buttonRect = button.getBoundingClientRect();
+      const defaultLayerRect = defaultLayer.getBoundingClientRect();
+      const avatarRect = avatar.getBoundingClientRect();
+      const apiLabelRect = apiLabel.getBoundingClientRect();
+      const profileNameRect = profileName.getBoundingClientRect();
       const screenRect = screen.getBoundingClientRect();
       const style = getComputedStyle(button);
+      const avatarStyle = getComputedStyle(avatar);
+      const apiLabelStyle = getComputedStyle(apiLabel);
+      const profileNameStyle = getComputedStyle(profileName);
+      const avatarBorderRadius = avatarStyle.borderTopLeftRadius;
+      const avatarCircleRadius = avatarBorderRadius.endsWith("%")
+        ? avatarRect.width * Number.parseFloat(avatarBorderRadius) / 100
+        : Number.parseFloat(avatarBorderRadius);
       const storage = {
         imageUrl: localStorage.getItem(${JSON.stringify(STORAGE_KEYS.imageUrl)}),
         scale: localStorage.getItem(${JSON.stringify(STORAGE_KEYS.scale)}),
@@ -342,6 +364,56 @@ async function readButtonState(cdp) {
         hasImage: button.classList.contains("has-image"),
         imageHidden: image.hidden,
         defaultHidden: defaultLayer.hidden,
+        avatarComplete: avatar.complete,
+        avatarNaturalWidth: avatar.naturalWidth,
+        avatarNaturalHeight: avatar.naturalHeight,
+        previewAvatarComplete: previewAvatar.complete,
+        previewAvatarNaturalWidth: previewAvatar.naturalWidth,
+        avatarCircleRadius,
+        avatarRect: {
+          left: avatarRect.left,
+          top: avatarRect.top,
+          right: avatarRect.right,
+          bottom: avatarRect.bottom,
+          width: avatarRect.width,
+          height: avatarRect.height
+        },
+        apiLabelText: apiLabel.textContent.trim(),
+        apiLabelFontSize: Number.parseFloat(apiLabelStyle.fontSize),
+        apiLabelRect: {
+          left: apiLabelRect.left,
+          top: apiLabelRect.top,
+          right: apiLabelRect.right,
+          bottom: apiLabelRect.bottom,
+          width: apiLabelRect.width,
+          height: apiLabelRect.height
+        },
+        profileName: profileName.textContent.trim(),
+        previewProfileName: previewProfileName.textContent.trim(),
+        profileLabelTitle: profileName.title,
+        profileNameRect: {
+          left: profileNameRect.left,
+          top: profileNameRect.top,
+          right: profileNameRect.right,
+          bottom: profileNameRect.bottom,
+          width: profileNameRect.width,
+          height: profileNameRect.height
+        },
+        defaultLayerRect: {
+          top: defaultLayerRect.top,
+          bottom: defaultLayerRect.bottom,
+          height: defaultLayerRect.height
+        },
+        profileNameFontSize: Number.parseFloat(profileNameStyle.fontSize),
+        buttonFlexDirection: style.flexDirection,
+        buttonDisplay: style.display,
+        arrowCount: document.querySelectorAll(
+          '#floating-api-button [data-icon="api-arrows"],' +
+          '#floating-api-preview-button [data-icon="api-arrows"]'
+        ).length,
+        buttonLabel: button.getAttribute("aria-label"),
+        buttonTitle: button.title,
+        buttonText: button.textContent,
         ariaHidden: button.getAttribute("aria-hidden"),
         visibility: style.visibility,
         opacity: style.opacity,
@@ -404,6 +476,7 @@ async function seedApiProfiles(cdp) {
         ${JSON.stringify(PROFILE_STORAGE_KEYS.activeProfileId)},
         ${JSON.stringify(PLACEHOLDER_PROFILES[0].id)}
       );
+      window.PocketLabFloatingApiButton.refreshProfileName();
     })()
   `);
 }
@@ -555,7 +628,68 @@ async function run() {
     assert.equal(state.visibility, "visible");
     assert.equal(state.defaultHidden, false);
     assert.equal(state.imageHidden, true);
+    assert.equal(state.profileName, "未选择 API 配置");
+    assert.equal(state.previewProfileName, "未选择 API 配置");
+    assert.ok(["grid", "inline-grid"].includes(state.buttonDisplay));
+    assert.equal(state.arrowCount, 0, "API arrows must be removed");
+    assert.equal(state.avatarComplete, true, "default avatar must load");
+    assert.equal(state.previewAvatarComplete, true, "preview avatar must load");
+    assert.ok(state.avatarNaturalWidth > 0);
+    assert.ok(state.previewAvatarNaturalWidth > 0);
+    assert.ok(
+      Math.abs(state.avatarRect.width - state.avatarRect.height) <= 0.5,
+      "default avatar must be square before circular clipping",
+    );
+    assert.ok(
+      state.avatarCircleRadius >= state.avatarRect.width / 2 - 0.75,
+      "default avatar must be circular",
+    );
+    assert.ok(
+      state.avatarRect.right <= state.apiLabelRect.left + 0.5 &&
+        state.avatarRect.right <= state.profileNameRect.left + 0.5,
+      "default avatar must stay left of both text rows",
+    );
+    assert.ok(
+      Math.abs(state.apiLabelRect.left - state.profileNameRect.left) <= 0.75,
+      "API and profile name must share the same left edge",
+    );
+    assert.ok(
+      state.apiLabelRect.bottom <= state.profileNameRect.top + 0.5,
+      "profile name must appear below the API label",
+    );
+    assert.ok(
+      state.profileNameFontSize <= 9.5,
+      "profile name must remain visually smaller than the API label",
+    );
+    assert.ok(
+      state.apiLabelFontSize > state.profileNameFontSize,
+      "API label must remain larger than the profile name",
+    );
+    assert.equal(state.apiLabelText, "API");
+    assert.ok(
+      state.avatarRect.left >= state.buttonRect.left &&
+        state.avatarRect.right <= state.buttonRect.right &&
+        state.avatarRect.top >= state.buttonRect.top &&
+        state.avatarRect.bottom <= state.buttonRect.bottom,
+      "default avatar must remain inside the floating button",
+    );
+    assert.ok(state.buttonLabel.includes("当前 API 配置：未选择 API 配置"));
     assertInsidePhone(state, "unlocked default layout");
+    const defaultScreenshot = await cdp.send("Page.captureScreenshot", {
+      format: "png",
+      captureBeyondViewport: false,
+      clip: {
+        x: Math.max(0, state.buttonRect.left - 18),
+        y: Math.max(0, state.buttonRect.top - 18),
+        width: state.buttonRect.width + 36,
+        height: state.buttonRect.height + 36,
+        scale: 3,
+      },
+    });
+    fs.writeFileSync(
+      path.join(ARTIFACT_DIR, "floating-api-default-button-mobile.png"),
+      Buffer.from(defaultScreenshot.data, "base64"),
+    );
 
     // A short click opens the saved API profile picker without leaving the
     // current page. A fresh browser profile starts with an empty state.
@@ -651,6 +785,26 @@ async function run() {
     );
 
     await seedApiProfiles(cdp);
+    await waitForValue(
+      cdp,
+      `document
+        .querySelector("#floating-api-button .floating-api-button-profile-name")
+        .textContent.trim() === "测试配置一" &&
+        document
+          .querySelector("#floating-api-preview-button .floating-api-button-profile-name")
+          .textContent.trim() === "测试配置一"`,
+      "active API profile name on floating button",
+    );
+    const seededProfileButtonText = await cdp.evaluate(
+      `document.getElementById("floating-api-button").textContent`,
+    );
+    for (const profile of PLACEHOLDER_PROFILES) {
+      assert.equal(
+        seededProfileButtonText.includes(profile.apiKey),
+        false,
+        "floating button must not render API keys",
+      );
+    }
     await cdp.evaluate(
       `document.getElementById("floating-api-button").click()`,
     );
@@ -729,10 +883,26 @@ async function run() {
           document.getElementById("api-provider").value === "gemini-oai" &&
           document.getElementById("api-url").value === "https://example.invalid/gemini/v1" &&
           document.getElementById("api-key").value === "placeholder-api-key-two" &&
-          document.getElementById("model-name").value === "placeholder-model-two";
+          document.getElementById("model-name").value === "placeholder-model-two" &&
+          document
+            .querySelector("#floating-api-button .floating-api-button-profile-name")
+            .textContent.trim() === "测试配置二" &&
+          document
+            .querySelector("#floating-api-preview-button .floating-api-button-profile-name")
+            .textContent.trim() === "测试配置二";
       })()`,
       "select second API profile",
     );
+    const switchedButtonText = await cdp.evaluate(
+      `document.getElementById("floating-api-button").textContent`,
+    );
+    for (const profile of PLACEHOLDER_PROFILES) {
+      assert.equal(
+        switchedButtonText.includes(profile.apiKey),
+        false,
+        "floating button must not expose API keys after switching",
+      );
+    }
     assert.equal(
       (
         await cdp.evaluate(
@@ -761,6 +931,24 @@ async function run() {
         document.getElementById("settings-view").classList.contains("is-active") &&
         document.getElementById("settings-api-page").getAttribute("aria-hidden") === "false"`,
       "manage API settings",
+    );
+    await cdp.evaluate(`
+      (() => {
+        const nameInput = document.getElementById("api-profile-name");
+        nameInput.value = ${JSON.stringify(RENAMED_PROFILE_NAME)};
+        nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+        document.getElementById("save-api-profile").click();
+      })()
+    `);
+    await waitForValue(
+      cdp,
+      `document
+        .querySelector("#floating-api-button .floating-api-button-profile-name")
+        .textContent.trim() === ${JSON.stringify(RENAMED_PROFILE_NAME)} &&
+        document
+          .querySelector("#floating-api-preview-button .floating-api-button-profile-name")
+          .textContent.trim() === ${JSON.stringify(RENAMED_PROFILE_NAME)}`,
+      "saved API profile name updates floating button",
     );
 
     await cdp.evaluate(
@@ -807,6 +995,12 @@ async function run() {
           preview.classList.contains("has-image") &&
           !globalButton.querySelector(".floating-api-button-image").hidden &&
           !preview.querySelector(".floating-api-button-image").hidden &&
+          globalButton
+            .querySelector(".floating-api-button-profile-name")
+            .textContent.trim() === ${JSON.stringify(RENAMED_PROFILE_NAME)} &&
+          preview
+            .querySelector(".floating-api-button-profile-name")
+            .textContent.trim() === ${JSON.stringify(RENAMED_PROFILE_NAME)} &&
           localStorage.getItem(${JSON.stringify(STORAGE_KEYS.imageUrl)}) === ${JSON.stringify(validImage)};
       })()`,
       "valid floating image",
@@ -871,7 +1065,7 @@ async function run() {
         const raw = localStorage.getItem(${JSON.stringify(STORAGE_KEYS.position)});
         if (!raw) return false;
         const position = JSON.parse(raw);
-        return position.x < 0.3 && position.y < 0.3;
+        return position.x < 0.5 && position.y < 0.3;
       })()`,
       "dragged position saved",
     );
@@ -940,10 +1134,15 @@ async function run() {
     await unlockApp(cdp);
     await waitForValue(
       cdp,
-      `document.getElementById("floating-api-button").classList.contains("has-image")`,
+      `document.getElementById("floating-api-button").classList.contains("has-image") &&
+        document
+          .querySelector("#floating-api-button .floating-api-button-profile-name")
+          .textContent.trim() === ${JSON.stringify(RENAMED_PROFILE_NAME)}`,
       "image after reload",
     );
     const afterReload = await readButtonState(cdp);
+    assert.equal(afterReload.profileName, RENAMED_PROFILE_NAME);
+    assert.equal(afterReload.previewProfileName, RENAMED_PROFILE_NAME);
     assert.equal(afterReload.storage.imageUrl, validImage);
     assert.equal(afterReload.storage.scale, "1.2");
     assert.equal(afterReload.storage.position, beforeReload.storage.position);
@@ -1050,6 +1249,10 @@ async function run() {
             ARTIFACT_DIR,
             "floating-api-settings-mobile.png",
           ),
+          defaultScreenshot: path.join(
+            ARTIFACT_DIR,
+            "floating-api-default-button-mobile.png",
+          ),
           pickerScreenshot: path.join(
             ARTIFACT_DIR,
             "floating-api-profile-picker-mobile.png",
@@ -1058,9 +1261,12 @@ async function run() {
             "hidden on lock screen and visible after unlock",
             "short click opens saved API profile picker",
             "empty profile state",
-          "picker opens above an unobstructed phone screen",
+            "picker opens above an unobstructed phone screen",
             "saved profile names, providers, models, and active state",
+            "current API profile name displayed on the floating button and preview",
+            "profile switch and saved rename update the floating name immediately",
             "API keys excluded from picker",
+            "API keys excluded from floating button",
             "profile switch syncs the API form",
             "profile switch closes picker and preserves the current page",
             "manage API settings route",

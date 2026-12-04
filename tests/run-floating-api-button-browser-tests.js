@@ -15,6 +15,28 @@ const STORAGE_KEYS = {
   scale: "pocket-lab-floating-api-scale",
   position: "pocket-lab-floating-api-position",
 };
+const PROFILE_STORAGE_KEYS = {
+  profiles: "pocket-lab-api-profiles",
+  activeProfileId: "pocket-lab-active-api-profile-id",
+};
+const PLACEHOLDER_PROFILES = [
+  {
+    id: "profile-one",
+    name: "测试配置一",
+    provider: "openai",
+    endpoint: "https://example.invalid/v1",
+    apiKey: "placeholder-api-key-one",
+    modelName: "placeholder-model-one",
+  },
+  {
+    id: "profile-two",
+    name: "测试配置二",
+    provider: "gemini-oai",
+    endpoint: "https://example.invalid/gemini/v1",
+    apiKey: "placeholder-api-key-two",
+    modelName: "placeholder-model-two",
+  },
+];
 
 const sleep = (milliseconds) =>
   new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -371,6 +393,21 @@ async function setScale(cdp, percent) {
   `);
 }
 
+async function seedApiProfiles(cdp) {
+  await cdp.evaluate(`
+    (() => {
+      localStorage.setItem(
+        ${JSON.stringify(PROFILE_STORAGE_KEYS.profiles)},
+        ${JSON.stringify(JSON.stringify(PLACEHOLDER_PROFILES))}
+      );
+      localStorage.setItem(
+        ${JSON.stringify(PROFILE_STORAGE_KEYS.activeProfileId)},
+        ${JSON.stringify(PLACEHOLDER_PROFILES[0].id)}
+      );
+    })()
+  `);
+}
+
 async function clickAt(cdp, x, y) {
   await cdp.send("Input.dispatchMouseEvent", {
     type: "mouseMoved",
@@ -520,15 +557,210 @@ async function run() {
     assert.equal(state.imageHidden, true);
     assertInsidePhone(state, "unlocked default layout");
 
-    // A short click opens the dedicated API settings page.
+    // A short click opens the saved API profile picker without leaving the
+    // current page. A fresh browser profile starts with an empty state.
     await cdp.evaluate(
       `document.getElementById("floating-api-button").click()`,
     );
     await waitForValue(
       cdp,
-      `document.getElementById("settings-view").classList.contains("is-active") &&
+      `document.getElementById("floating-api-profile-picker").dataset.open === "true" &&
+        document.getElementById("floating-api-profile-picker").getAttribute("aria-hidden") === "false" &&
+        document.getElementById("home-view").classList.contains("is-active") &&
+        !document.getElementById("settings-view").classList.contains("is-active")`,
+      "short click opens API profile picker",
+    );
+    let pickerState = await cdp.evaluate(`
+      (() => {
+        const picker = document.getElementById("floating-api-profile-picker");
+        return {
+          optionCount: picker.querySelectorAll(".floating-api-profile-option").length,
+          emptyHidden: document.getElementById("floating-api-profile-empty").hidden,
+          listHidden: document.getElementById("floating-api-profile-list").hidden,
+          count: document.getElementById("floating-api-profile-count").textContent,
+          manageLabel: document.getElementById("floating-api-profile-manage-label").textContent
+        };
+      })()
+    `);
+    assert.equal(pickerState.optionCount, 0);
+    assert.equal(pickerState.emptyHidden, false);
+    assert.equal(pickerState.listHidden, true);
+    assert.equal(pickerState.count, "尚未保存配置");
+    assert.equal(pickerState.manageLabel, "去添加 API 配置");
+    assert.equal(
+      await cdp.evaluate(
+        `document.getElementById("floating-api-button").classList.contains("is-picker-open")`,
+      ),
+      true,
+      "floating trigger must leave the picker content clear",
+    );
+
+    // The close button, backdrop, and Escape all dismiss the picker.
+    await cdp.evaluate(
+      `document.getElementById("floating-api-profile-close").click()`,
+    );
+    await waitForValue(
+      cdp,
+      `document.getElementById("floating-api-profile-picker").dataset.open === "false"`,
+      "close button",
+    );
+    assert.equal(
+      await cdp.evaluate(
+        `!document.getElementById("floating-api-button").classList.contains("is-picker-open")`,
+      ),
+      true,
+      "floating trigger restored after close",
+    );
+    await cdp.evaluate(
+      `document.getElementById("floating-api-button").click()`,
+    );
+    await waitForValue(
+      cdp,
+      `document.getElementById("floating-api-profile-picker").dataset.open === "true"`,
+      "picker reopened for backdrop",
+    );
+    await cdp.evaluate(
+      `document.getElementById("floating-api-profile-backdrop").click()`,
+    );
+    await waitForValue(
+      cdp,
+      `document.getElementById("floating-api-profile-picker").dataset.open === "false"`,
+      "backdrop close",
+    );
+    await cdp.evaluate(
+      `document.getElementById("floating-api-button").click()`,
+    );
+    await waitForValue(
+      cdp,
+      `document.getElementById("floating-api-profile-picker").dataset.open === "true"`,
+      "picker reopened for Escape",
+    );
+    await cdp.evaluate(`
+      document.getElementById("floating-api-profile-picker").dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+          cancelable: true
+        })
+      )
+    `);
+    await waitForValue(
+      cdp,
+      `document.getElementById("floating-api-profile-picker").dataset.open === "false"`,
+      "Escape close",
+    );
+
+    await seedApiProfiles(cdp);
+    await cdp.evaluate(
+      `document.getElementById("floating-api-button").click()`,
+    );
+    await waitForValue(
+      cdp,
+      `document.getElementById("floating-api-profile-picker").dataset.open === "true" &&
+        document.querySelectorAll(".floating-api-profile-option").length === 2`,
+      "saved API profiles",
+    );
+    pickerState = await cdp.evaluate(`
+      (() => {
+        const picker = document.getElementById("floating-api-profile-picker");
+        const options = [...picker.querySelectorAll(".floating-api-profile-option")];
+        return {
+          optionCount: options.length,
+          names: options.map((option) =>
+            option.querySelector(".floating-api-profile-name").textContent
+          ),
+          meta: options.map((option) =>
+            option.querySelector(".floating-api-profile-meta").textContent
+          ),
+          activeIds: options
+            .filter((option) => option.classList.contains("is-active"))
+            .map((option) => option.dataset.profileId),
+          checkedIds: options
+            .filter((option) => option.getAttribute("aria-checked") === "true")
+            .map((option) => option.dataset.profileId),
+          text: picker.textContent,
+          inputCount: picker.querySelectorAll("input, textarea").length,
+          count: document.getElementById("floating-api-profile-count").textContent,
+          manageLabel: document.getElementById("floating-api-profile-manage-label").textContent
+        };
+      })()
+    `);
+    assert.equal(pickerState.optionCount, 2);
+    assert.deepEqual(pickerState.names, ["测试配置一", "测试配置二"]);
+    assert.deepEqual(pickerState.meta, [
+      "OpenAI · placeholder-model-one",
+      "Gemini OAI · placeholder-model-two",
+    ]);
+    assert.deepEqual(pickerState.activeIds, ["profile-one"]);
+    assert.deepEqual(pickerState.checkedIds, ["profile-one"]);
+    assert.equal(pickerState.count, "2 个已保存档案");
+    assert.equal(pickerState.manageLabel, "管理 API 配置");
+    assert.equal(pickerState.inputCount, 0);
+    for (const profile of PLACEHOLDER_PROFILES) {
+      assert.equal(
+        pickerState.text.includes(profile.apiKey),
+        false,
+        "picker must not render API keys",
+      );
+    }
+    const pickerScreenshot = await cdp.send("Page.captureScreenshot", {
+      format: "png",
+      captureBeyondViewport: false,
+    });
+    fs.writeFileSync(
+      path.join(ARTIFACT_DIR, "floating-api-profile-picker-mobile.png"),
+      Buffer.from(pickerScreenshot.data, "base64"),
+    );
+
+    // Selecting a profile activates it immediately, syncs the API form,
+    // closes the picker, and keeps the underlying home page in place.
+    await cdp.evaluate(
+      `document.querySelector('[data-profile-id="profile-two"]').click()`,
+    );
+    await waitForValue(
+      cdp,
+      `(() => {
+        const activeId = localStorage.getItem(${JSON.stringify(PROFILE_STORAGE_KEYS.activeProfileId)});
+        return activeId === "profile-two" &&
+          document.getElementById("floating-api-profile-picker").dataset.open === "false" &&
+          document.getElementById("home-view").classList.contains("is-active") &&
+          !document.getElementById("settings-view").classList.contains("is-active") &&
+          document.getElementById("api-profile-name").value === "测试配置二" &&
+          document.getElementById("api-provider").value === "gemini-oai" &&
+          document.getElementById("api-url").value === "https://example.invalid/gemini/v1" &&
+          document.getElementById("api-key").value === "placeholder-api-key-two" &&
+          document.getElementById("model-name").value === "placeholder-model-two";
+      })()`,
+      "select second API profile",
+    );
+    assert.equal(
+      (
+        await cdp.evaluate(
+          `document.getElementById("toast").textContent`,
+        )
+      ).includes("请重新连接测试"),
+      true,
+      "profile switch must ask for a fresh connection test",
+    );
+
+    // The picker footer is the route to editing profiles.
+    await cdp.evaluate(
+      `document.getElementById("floating-api-button").click()`,
+    );
+    await waitForValue(
+      cdp,
+      `document.getElementById("floating-api-profile-picker").dataset.open === "true"`,
+      "picker reopened for management",
+    );
+    await cdp.evaluate(
+      `document.getElementById("floating-api-profile-manage").click()`,
+    );
+    await waitForValue(
+      cdp,
+      `document.getElementById("floating-api-profile-picker").dataset.open === "false" &&
+        document.getElementById("settings-view").classList.contains("is-active") &&
         document.getElementById("settings-api-page").getAttribute("aria-hidden") === "false"`,
-      "short click opens API settings",
+      "manage API settings",
     );
 
     await cdp.evaluate(
@@ -654,22 +886,25 @@ async function run() {
     state = await readButtonState(cdp);
     assertInsidePhone(state, "dragged position");
 
-    // A fresh short press after dragging must still open API settings.
+    // A fresh short press after dragging must still open the profile picker.
     await clickAt(cdp, state.buttonRect.centerX, state.buttonRect.centerY);
     await waitForValue(
       cdp,
-      `document.getElementById("settings-view").classList.contains("is-active") &&
-        document.getElementById("settings-api-page").getAttribute("aria-hidden") === "false"`,
-      "click after drag",
+      `document.getElementById("floating-api-profile-picker").dataset.open === "true" &&
+        document.getElementById("home-view").classList.contains("is-active") &&
+        !document.getElementById("settings-view").classList.contains("is-active")`,
+      "profile picker after drag",
+    );
+    await cdp.evaluate(
+      `document.getElementById("floating-api-profile-close").click()`,
+    );
+    await waitForValue(
+      cdp,
+      `document.getElementById("floating-api-profile-picker").dataset.open === "false"`,
+      "close picker after drag",
     );
 
     // The button remains present when leaving settings for other app pages.
-    await cdp.evaluate(
-      `document.getElementById("settings-back").click()`,
-    );
-    await cdp.evaluate(
-      `document.getElementById("settings-back").click()`,
-    );
     await cdp.evaluate(
       `document.getElementById("open-chat-app").click()`,
     );
@@ -733,11 +968,25 @@ async function run() {
     );
     await waitForValue(
       cdp,
-      `document.getElementById("settings-api-page").getAttribute("aria-hidden") === "false"`,
-      "settings after reload",
+      `document.getElementById("floating-api-profile-picker").dataset.open === "true"`,
+      "profile picker after reload",
+    );
+    await cdp.evaluate(
+      `document.getElementById("floating-api-profile-manage").click()`,
+    );
+    await waitForValue(
+      cdp,
+      `document.getElementById("settings-view").classList.contains("is-active") &&
+        document.getElementById("settings-api-page").getAttribute("aria-hidden") === "false"`,
+      "API settings after reload",
     );
     await cdp.evaluate(
       `document.getElementById("settings-back").click()`,
+    );
+    await waitForValue(
+      cdp,
+      `document.getElementById("settings-title").textContent === "设置"`,
+      "settings menu after reload",
     );
     await cdp.evaluate(
       `document.getElementById("settings-floating-api-section").click()`,
@@ -801,9 +1050,21 @@ async function run() {
             ARTIFACT_DIR,
             "floating-api-settings-mobile.png",
           ),
+          pickerScreenshot: path.join(
+            ARTIFACT_DIR,
+            "floating-api-profile-picker-mobile.png",
+          ),
           checked: [
             "hidden on lock screen and visible after unlock",
-            "short click opens API settings",
+            "short click opens saved API profile picker",
+            "empty profile state",
+          "picker opens above an unobstructed phone screen",
+            "saved profile names, providers, models, and active state",
+            "API keys excluded from picker",
+            "profile switch syncs the API form",
+            "profile switch closes picker and preserves the current page",
+            "manage API settings route",
+            "close button, backdrop, and Escape dismissal",
             "six settings entries",
             "custom image preview and global image",
             "scale persistence",

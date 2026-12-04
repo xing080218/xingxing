@@ -695,6 +695,7 @@
     keys,
     legacyApiKeys,
     apiProviders,
+    providerLabels,
     defaultApiProvider,
     normalizeApiProvider,
     createProfileId,

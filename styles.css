@@ -1176,6 +1176,143 @@ svg {
   padding-bottom: 2px;
 }
 
+.api-profile-panel {
+  min-width: 0;
+  margin: 0 0 20px;
+  padding: 14px;
+  border: 1px solid rgba(111, 157, 177, 0.38);
+  border-radius: 12px;
+  background:
+    linear-gradient(145deg, rgba(230, 244, 249, 0.92), rgba(242, 249, 251, 0.78));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.82),
+    0 8px 18px rgba(47, 91, 111, 0.07);
+}
+
+.api-profile-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 13px;
+}
+
+.api-profile-heading h3 {
+  margin: 0 0 4px;
+  color: #284b5c;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.api-profile-heading p {
+  margin: 0;
+  color: #647d88;
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.api-profile-count {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  border: 1px solid rgba(94, 142, 163, 0.24);
+  border-radius: 999px;
+  color: #4d7283;
+  background: rgba(255, 255, 255, 0.58);
+  font-size: 9px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.api-profile-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.api-profile-field {
+  min-width: 0;
+  margin-bottom: 13px;
+}
+
+.api-profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.api-profile-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 7px 10px;
+  border: 1px solid rgba(94, 140, 159, 0.3);
+  border-radius: 9px;
+  color: #3e6373;
+  background: rgba(255, 255, 255, 0.68);
+  font: inherit;
+  font-size: 9px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.api-profile-button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.api-profile-button:hover:not(:disabled) {
+  border-color: rgba(71, 126, 150, 0.52);
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.api-profile-button.is-primary {
+  border-color: #8ab4c7;
+  color: #fff;
+  background: #8ab4c7;
+}
+
+.api-profile-button.is-danger {
+  margin-left: auto;
+  border-color: rgba(176, 107, 96, 0.24);
+  color: #8b554c;
+  background: rgba(255, 244, 241, 0.7);
+}
+
+.api-profile-button:disabled {
+  opacity: 0.52;
+  cursor: wait;
+}
+
+.api-profile-feedback {
+  margin: 10px 0 0;
+  padding: 8px 9px;
+  border: 1px solid rgba(95, 143, 163, 0.22);
+  border-radius: 9px;
+  color: #59737e;
+  background: rgba(255, 255, 255, 0.54);
+  font-size: 9px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.api-profile-feedback.is-success {
+  border-color: rgba(80, 127, 151, 0.3);
+  color: #31505f;
+  background: rgba(230, 241, 246, 0.78);
+}
+
+.api-profile-feedback.is-error {
+  border-color: rgba(190, 116, 105, 0.34);
+  color: #814d44;
+  background: rgba(252, 237, 234, 0.82);
+}
+
+.api-profile-feedback.is-hidden {
+  display: none;
+}
+
 .field {
   display: block;
   min-width: 0;
@@ -4047,6 +4184,48 @@ svg {
 
   .settings-connection-intro .settings-api-status {
     font-size: 11px;
+  }
+
+  .api-profile-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .api-profile-field {
+    margin-bottom: 12px;
+  }
+
+  .api-profile-heading {
+    gap: 8px;
+  }
+
+  .api-profile-heading h3 {
+    font-size: 15px;
+  }
+
+  .api-profile-heading p,
+  .api-profile-feedback {
+    font-size: 11px;
+  }
+
+  .api-profile-count {
+    font-size: 10px;
+  }
+
+  .api-profile-actions {
+    gap: 8px;
+  }
+
+  .api-profile-button {
+    flex: 1 1 132px;
+    min-height: 42px;
+    padding: 9px 10px;
+    font-size: 12px;
+  }
+
+  .api-profile-button.is-danger {
+    flex-basis: 100%;
+    margin-left: 0;
   }
 
   .chat-composer {

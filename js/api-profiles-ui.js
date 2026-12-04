@@ -180,12 +180,23 @@
       );
     }
 
-    function notifyProfileChanged(reason) {
-      options.onProfileChanged?.({
-        profile: state.activeProfile,
+    function notifyProfileChanged(
+      reason,
+      profile = state.activeProfile,
+      connected = state.connected,
+    ) {
+      const detail = {
+        profile,
         reason,
-        connected: state.connected,
-      });
+        connected,
+      };
+      options.onProfileChanged?.(detail);
+      const windowRef = documentRef?.defaultView || window;
+      windowRef.dispatchEvent(
+        new windowRef.CustomEvent("pocket-lab-api-profile-changed", {
+          detail,
+        }),
+      );
     }
 
     function applyActiveProfile({
@@ -239,11 +250,7 @@
       elements.name.select();
       render();
       if (notify) {
-        options.onProfileChanged?.({
-          profile: null,
-          reason,
-          connected: false,
-        });
+        notifyProfileChanged(reason, null, false);
       }
       if (!quiet) {
         setFeedback(
@@ -327,11 +334,7 @@
       if (applyForm) setFormValue(result.profile);
       render();
       if (notify) {
-        options.onProfileChanged?.({
-          profile: result.profile,
-          reason,
-          connected: false,
-        });
+        notifyProfileChanged(reason, result.profile, false);
       }
       if (announce) {
         setFeedback(

@@ -2,6 +2,11 @@
 
 ((root) => {
   const state = {
+    audienceCharacters: [],
+    audienceLoadError: null,
+    audienceLoading: false,
+    audienceRequestSequence: 0,
+    audienceSelectedIds: new Set(),
     avatarLoadingIds: new Set(),
     avatarResourceGeneration: 0,
     avatarResources: new Map(),
@@ -166,6 +171,10 @@
       "moments-photo-input",
       "moments-photo-preview",
       "moments-photo-count",
+      "moments-audience-summary",
+      "moments-audience-list",
+      "moments-audience-select-all",
+      "moments-audience-clear",
       "moments-form-error",
       "moments-form-error-title",
       "moments-form-error-message",
@@ -199,6 +208,22 @@
     );
     elements.form.addEventListener("submit", handlePublish);
     elements.textarea.addEventListener("input", handleContentInput);
+    elements["moments-audience-select-all"]?.addEventListener(
+      "click",
+      selectAllAudienceCharacters,
+    );
+    elements["moments-audience-clear"]?.addEventListener(
+      "click",
+      clearAudienceSelection,
+    );
+    elements["moments-audience-list"]?.addEventListener(
+      "change",
+      handleAudienceSelectionChange,
+    );
+    elements["moments-audience-list"]?.addEventListener(
+      "click",
+      handleAudienceListClick,
+    );
     elements.modal.addEventListener("click", (event) => {
       if (event.target === elements.modal) closeComposer();
     });
@@ -938,11 +963,13 @@
     if (isComposerOpen()) return;
     elements.form.reset();
     state.photoController?.clear();
+    resetAudiencePicker();
     clearComposerError();
     updateCharacterCount();
     syncComposerActions();
     elements.modal.classList.remove("is-hidden");
     elements.modal.setAttribute("aria-hidden", "false");
+    void loadAudienceCharacters();
     root.setTimeout(() => elements.textarea.focus(), 50);
   }
 
@@ -965,9 +992,216 @@
     );
   }
 
+  function resetAudiencePicker() {
+    state.audienceRequestSequence += 1;
+    state.audienceCharacters = [];
+    state.audienceSelectedIds = new Set();
+    state.audienceLoadError = null;
+    state.audienceLoading = true;
+    renderAudiencePicker();
+  }
+
+  async function loadAudienceCharacters() {
+    const requestSequence = ++state.audienceRequestSequence;
+    state.audienceLoading = true;
+    state.audienceLoadError = null;
+    renderAudiencePicker();
+    syncComposerActions();
+
+    try {
+      const value = await root.PocketLabStorage.listCharacters();
+      if (requestSequence !== state.audienceRequestSequence) return;
+
+      const seenIds = new Set();
+      state.audienceCharacters = (
+        Array.isArray(value) ? value : []
+      ).flatMap((character) => {
+        const id = root.PocketLabMomentsModel.normalizeStableId(
+          character?.id,
+        );
+        if (!id || seenIds.has(id)) return [];
+        seenIds.add(id);
+        const name =
+          String(character?.name || "").trim().slice(0, 120) ||
+          "未命名角色";
+        return [{ id, name }];
+      });
+      state.audienceSelectedIds = new Set(
+        state.audienceCharacters.map((character) => character.id),
+      );
+    } catch (error) {
+      if (requestSequence !== state.audienceRequestSequence) return;
+      state.audienceCharacters = [];
+      state.audienceSelectedIds = new Set();
+      state.audienceLoadError = describeStorageError(
+        error,
+        "读取角色列表",
+      );
+    } finally {
+      if (requestSequence !== state.audienceRequestSequence) return;
+      state.audienceLoading = false;
+      renderAudiencePicker();
+      syncComposerActions();
+    }
+  }
+
+  function renderAudiencePicker() {
+    const list = elements["moments-audience-list"];
+    const summary = elements["moments-audience-summary"];
+    if (!list || !summary) return;
+
+    const total = state.audienceCharacters.length;
+    const selectedCount = state.audienceCharacters.reduce(
+      (count, character) =>
+        count + (state.audienceSelectedIds.has(character.id) ? 1 : 0),
+      0,
+    );
+    let summaryText = "仅自己可见";
+    let summaryState = "none";
+    if (state.audienceLoading) {
+      summaryText = "正在读取角色…";
+      summaryState = "loading";
+    } else if (state.audienceLoadError) {
+      summaryText = "角色列表读取失败";
+      summaryState = "error";
+    } else if (total > 0 && selectedCount === total) {
+      summaryText = "全部角色可见";
+      summaryState = "all";
+    } else if (selectedCount > 0) {
+      summaryText = `${selectedCount} / ${total} 个角色可见`;
+      summaryState = "partial";
+    }
+    summary.textContent = summaryText;
+    summary.dataset.state = summaryState;
+    list.replaceChildren();
+
+    if (state.audienceLoading) {
+      appendAudienceState(list, "正在读取角色…");
+      return;
+    }
+
+    if (state.audienceLoadError) {
+      const errorBox = root.document.createElement("div");
+      errorBox.className = "moments-audience-state is-error";
+      errorBox.setAttribute("role", "alert");
+      const title = root.document.createElement("strong");
+      title.textContent = state.audienceLoadError.title;
+      const message = root.document.createElement("p");
+      message.textContent = state.audienceLoadError.message;
+      const retry = root.document.createElement("button");
+      retry.type = "button";
+      retry.dataset.retryMomentsAudience = "";
+      retry.textContent = "重新读取";
+      errorBox.append(title, message, retry);
+      list.append(errorBox);
+      return;
+    }
+
+    if (!total) {
+      appendAudienceState(
+        list,
+        "还没有角色，本次朋友圈仅自己可见。",
+      );
+      return;
+    }
+
+    state.audienceCharacters.forEach((character) => {
+      const option = root.document.createElement("label");
+      option.className = "moments-audience-option";
+      const input = root.document.createElement("input");
+      input.type = "checkbox";
+      input.dataset.characterId = character.id;
+      input.checked = state.audienceSelectedIds.has(character.id);
+      const name = root.document.createElement("span");
+      name.className = "moments-audience-name";
+      name.textContent = character.name;
+      const visibility = root.document.createElement("span");
+      visibility.className = "moments-audience-option-state";
+      visibility.textContent = input.checked ? "可见" : "不可见";
+      option.append(input, name, visibility);
+      list.append(option);
+    });
+  }
+
+  function appendAudienceState(list, message) {
+    const stateNode = root.document.createElement("p");
+    stateNode.className = "moments-audience-state";
+    stateNode.textContent = message;
+    list.append(stateNode);
+  }
+
+  function handleAudienceSelectionChange(event) {
+    const input = event.target;
+    if (
+      !input?.matches?.('input[type="checkbox"][data-character-id]')
+    ) {
+      return;
+    }
+    const characterId =
+      root.PocketLabMomentsModel.normalizeStableId(
+        input.dataset.characterId,
+      );
+    if (!characterId) return;
+    if (input.checked) {
+      state.audienceSelectedIds.add(characterId);
+    } else {
+      state.audienceSelectedIds.delete(characterId);
+    }
+    renderAudiencePicker();
+    syncComposerActions();
+    clearComposerError();
+  }
+
+  function selectAllAudienceCharacters() {
+    if (state.audienceLoading || state.audienceLoadError) return;
+    state.audienceSelectedIds = new Set(
+      state.audienceCharacters.map((character) => character.id),
+    );
+    renderAudiencePicker();
+    syncComposerActions();
+    clearComposerError();
+  }
+
+  function clearAudienceSelection() {
+    if (state.audienceLoading || state.audienceLoadError) return;
+    state.audienceSelectedIds.clear();
+    renderAudiencePicker();
+    syncComposerActions();
+    clearComposerError();
+  }
+
+  function handleAudienceListClick(event) {
+    const retry =
+      event.target instanceof Element
+        ? event.target.closest("[data-retry-moments-audience]")
+        : null;
+    if (retry) {
+      void loadAudienceCharacters();
+    }
+  }
+
   async function handlePublish(event) {
     event.preventDefault();
     if (state.isPublishing || state.photoController?.isBusy()) return;
+    if (state.audienceLoading) {
+      showComposerError(
+        "还在读取角色",
+        "角色列表尚未读取完成，暂时不能确定这条朋友圈的可见范围。",
+        "请稍等片刻；如果一直没有完成，请关闭发布框后重试。",
+      );
+      return;
+    }
+    if (state.audienceLoadError) {
+      showComposerError(
+        state.audienceLoadError.title,
+        state.audienceLoadError.message,
+        state.audienceLoadError.nextStep,
+      );
+      elements["moments-audience-list"]
+        ?.querySelector("[data-retry-moments-audience]")
+        ?.focus();
+      return;
+    }
     const photos = state.photoController?.getPhotos() || [];
     const validation = root.PocketLabMomentsModel.validateMoment(
       elements.textarea.value,
@@ -986,9 +1220,15 @@
     setPublishing(true);
     clearComposerError();
     try {
+      const visibleCharacterIds = state.audienceCharacters
+        .filter((character) =>
+          state.audienceSelectedIds.has(character.id),
+        )
+        .map((character) => character.id);
       const result = await root.PocketLabMomentsStore.publish(
         validation.content,
         photos,
+        visibleCharacterIds,
       );
       state.posts = result.data.moments;
       renderPosts();
@@ -1023,12 +1263,37 @@
   function syncComposerActions() {
     const publishing = state.isPublishing;
     const processingPhotos = Boolean(state.photoController?.isBusy());
+    const audienceReady =
+      !state.audienceLoading && !state.audienceLoadError;
+    const selectedCount = state.audienceCharacters.reduce(
+      (count, character) =>
+        count + (state.audienceSelectedIds.has(character.id) ? 1 : 0),
+      0,
+    );
     elements["close-moments-composer"].disabled = publishing;
     elements["cancel-moments-composer"].disabled = publishing;
     elements["submit-moment"].disabled =
-      publishing || processingPhotos;
+      publishing || processingPhotos || !audienceReady;
+    elements["moments-audience-select-all"].disabled =
+      publishing ||
+      state.audienceLoading ||
+      Boolean(state.audienceLoadError) ||
+      !state.audienceCharacters.length ||
+      selectedCount === state.audienceCharacters.length;
+    elements["moments-audience-clear"].disabled =
+      publishing ||
+      state.audienceLoading ||
+      Boolean(state.audienceLoadError) ||
+      selectedCount === 0;
+    elements["moments-audience-list"]
+      .querySelectorAll('input[type="checkbox"]')
+      .forEach((input) => {
+        input.disabled = publishing || state.audienceLoading;
+      });
     elements["submit-moment-label"].textContent = publishing
       ? "发布中…"
+      : state.audienceLoading
+        ? "正在读取角色…"
       : processingPhotos
         ? "正在处理照片…"
         : "发布";
@@ -1037,6 +1302,8 @@
   function clearComposerDraft() {
     elements.form.reset();
     state.photoController?.clear();
+    resetAudiencePicker();
+    renderAudiencePicker();
     updateCharacterCount();
     syncComposerActions();
   }

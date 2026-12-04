@@ -82,12 +82,49 @@ function createMemoryStore(initialData) {
   };
 }
 
-function createFixture() {
+function createFixture(options = {}) {
   const moment = model.createMoment("今天学会了做第一杯拿铁。", {
     id: "moment-service-placeholder",
     now: 100,
+    visibleCharacterIds: options.visibleCharacterIds,
   });
-  const initialData = model.addMoment({ moments: [] }, moment);
+  let initialData = model.addMoment({ moments: [] }, moment);
+  if (
+    Array.isArray(options.failedInteractionCharacterIds) &&
+    options.failedInteractionCharacterIds.length
+  ) {
+    initialData = model.addInteractions(
+      initialData,
+      moment.id,
+      options.failedInteractionCharacterIds.map((characterId, index) =>
+        model.createInteraction(
+          {
+            characterId,
+            characterName: `隐藏角色 ${index + 1}`,
+          },
+          { now: 110 + index },
+        ),
+      ),
+    );
+    options.failedInteractionCharacterIds.forEach((characterId, index) => {
+      initialData = model.updateInteraction(
+        initialData,
+        moment.id,
+        characterId,
+        {
+          status: model.INTERACTION_STATUS.FAILED,
+          liked: false,
+          comment: "",
+          error: {
+            title: "占位失败",
+            message: "只用于验证不可见角色不能重试。",
+            nextStep: "无需处理。",
+          },
+        },
+        120 + index,
+      );
+    });
+  }
   const characters = [
     {
       id: "character-a",
@@ -377,6 +414,68 @@ async function runTests() {
   assert.equal(
     missingConfigResult.outcomes[0].failure.title,
     "尚未完成 API 配置",
+  );
+
+  const partialAudienceFixture = createFixture({
+    visibleCharacterIds: ["character-a"],
+  });
+  const partialAudienceReaction =
+    await partialAudienceFixture.service.reactToMoment(
+      partialAudienceFixture.moment.id,
+    );
+  assert.equal(partialAudienceReaction.outcomes.length, 1);
+  assert.equal(partialAudienceFixture.calls.length, 1);
+  assert.equal(
+    partialAudienceFixture.calls[0].character.id,
+    "character-a",
+    "Only selected characters may receive a reaction request.",
+  );
+  interactions = model.getMoment(
+    partialAudienceFixture.store.snapshot(),
+    partialAudienceFixture.moment.id,
+  ).interactions;
+  assert.deepEqual(
+    interactions.map((interaction) => interaction.characterId),
+    ["character-a"],
+    "Hidden characters must not receive interaction records.",
+  );
+
+  const emptyAudienceFixture = createFixture({
+    visibleCharacterIds: [],
+  });
+  const emptyAudienceReaction =
+    await emptyAudienceFixture.service.reactToMoment(
+      emptyAudienceFixture.moment.id,
+    );
+  assert.equal(emptyAudienceReaction.outcomes.length, 0);
+  assert.equal(
+    emptyAudienceFixture.calls.length,
+    0,
+    "A user-only Moment must not call the model.",
+  );
+  interactions = model.getMoment(
+    emptyAudienceFixture.store.snapshot(),
+    emptyAudienceFixture.moment.id,
+  ).interactions;
+  assert.equal(interactions.length, 0);
+
+  const hiddenRetryFixture = createFixture({
+    visibleCharacterIds: ["character-a"],
+    failedInteractionCharacterIds: ["character-b"],
+  });
+  await assert.rejects(
+    () =>
+      hiddenRetryFixture.service.retryInteraction(
+        hiddenRetryFixture.moment.id,
+        "character-b",
+      ),
+    /发布时没有允许这个角色查看/,
+    "A hidden character's failed interaction must not be retried.",
+  );
+  assert.equal(
+    hiddenRetryFixture.calls.length,
+    0,
+    "Rejected hidden-character retries must not call the model.",
   );
 
   console.log("Moments reaction service tests passed.");

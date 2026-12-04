@@ -229,6 +229,7 @@
     <link rel="stylesheet" href="/moments-v2.css?v=20261204-01" />
     <link rel="stylesheet" href="/liquid-glass.css?v=20261128-02" />
     <link rel="stylesheet" href="/memory.css?v=20261202-12" />
+    <link rel="stylesheet" href="/floating-api-button.css?v=20261205-01" />
   </head>
   <body>
     <aside
@@ -292,7 +293,7 @@
     <main class="workspace">
       <section class="phone" aria-label="濴星语虚拟小手机">
         <div class="phone-frame">
-          <div class="phone-screen">
+          <div class="phone-screen" id="phone-screen">
             <div class="status-bar" aria-hidden="true">
               <div class="status-clock">
                 <span class="status-time" id="status-time">09:41</span>
@@ -887,6 +888,129 @@
                             <p>接口地址、模型名和 API Key 保存在当前浏览器与当前网址的本地存储中，刷新后会保留；不会写入项目文件、备份或日志。请勿在共用电脑上保存，使用完可点“清除已保存配置”。</p>
                           </div>
                         </div>
+                      </div>
+                    </div>
+
+                    <button
+                      class="settings-section"
+                      id="settings-floating-api-section"
+                      type="button"
+                      aria-controls="settings-floating-api-page"
+                    >
+                      <span class="settings-section-summary">
+                        <span class="settings-section-icon" aria-hidden="true">
+                          <span data-icon="api-arrows"></span>
+                        </span>
+                        <span class="settings-section-copy">
+                          <span class="settings-section-title">API 悬浮按钮</span>
+                          <span class="settings-section-subtitle">快捷入口、图标与拖动位置</span>
+                        </span>
+                        <span class="settings-section-chevron" aria-hidden="true">
+                          <span data-icon="chevron-right"></span>
+                        </span>
+                      </span>
+                    </button>
+                    <div
+                      class="settings-detail is-hidden"
+                      id="settings-floating-api-page"
+                      aria-hidden="true"
+                    >
+                      <div class="settings-section-content">
+                        <section
+                          class="floating-api-settings"
+                          aria-labelledby="floating-api-settings-title"
+                        >
+                          <div class="floating-api-settings-heading">
+                            <span class="floating-api-settings-icon" aria-hidden="true">
+                              <span data-icon="api-arrows"></span>
+                            </span>
+                            <div>
+                              <p class="eyebrow">QUICK ACCESS</p>
+                              <h2 id="floating-api-settings-title">API 悬浮按钮</h2>
+                              <p>短按直接打开 API 配置；长按后拖动，可放到小手机屏幕内的任意边缘。</p>
+                            </div>
+                          </div>
+
+                          <label class="field">
+                            <span class="field-label">
+                              <span data-icon="link-2"></span>
+                              图片 URL（可选）
+                            </span>
+                            <input
+                              id="floating-api-image-url"
+                              type="text"
+                              inputmode="url"
+                              autocomplete="url"
+                              maxlength="4096"
+                              placeholder="https://example.com/api-button.png"
+                              spellcheck="false"
+                            />
+                            <span class="field-help">
+                              支持 PNG、JPG、WebP、GIF 直链；留空时显示默认黑色 API 胶囊，图片加载失败也会自动回退。
+                            </span>
+                          </label>
+
+                          <label class="field floating-api-scale-field">
+                            <span class="field-label">
+                              <span data-icon="sliders-horizontal"></span>
+                              按钮大小
+                            </span>
+                            <span class="floating-api-scale-control">
+                              <input
+                                id="floating-api-scale"
+                                type="range"
+                                min="60"
+                                max="140"
+                                step="1"
+                                value="100"
+                              />
+                              <output
+                                id="floating-api-scale-value"
+                                for="floating-api-scale"
+                              >100%</output>
+                            </span>
+                            <span class="field-help">范围 60% 到 140%，拖动时立即预览并保存。</span>
+                          </label>
+
+                          <div class="floating-api-preview-panel">
+                            <div class="floating-api-preview-copy">
+                              <strong>实时预览</strong>
+                              <span>透明图片会保持原始比例。</span>
+                            </div>
+                            <div class="floating-api-preview-stage">
+                              <div
+                                class="floating-api-button floating-api-button-preview"
+                                id="floating-api-preview-button"
+                                aria-hidden="true"
+                              >
+                                <span class="floating-api-button-default">
+                                  <span data-icon="api-arrows"></span>
+                                  <span>API</span>
+                                </span>
+                                <img
+                                  class="floating-api-button-image"
+                                  alt=""
+                                  hidden
+                                />
+                              </div>
+                            </div>
+                            <p
+                              class="floating-api-preview-feedback"
+                              id="floating-api-preview-feedback"
+                              role="status"
+                              aria-live="polite"
+                            ></p>
+                          </div>
+
+                          <p
+                            class="floating-api-storage-feedback"
+                            id="floating-api-storage-feedback"
+                            role="status"
+                            aria-live="polite"
+                          >
+                            URL、大小和拖动位置只保存在当前浏览器。
+                          </p>
+                        </section>
                       </div>
                     </div>
 
@@ -2915,6 +3039,22 @@
       </section>
     </main>
 
+    <button
+      id="floating-api-button"
+      class="floating-api-button is-hidden"
+      type="button"
+      aria-label="打开 API 设置"
+      title="短按打开 API 设置；长按拖动"
+      aria-hidden="true"
+      tabindex="-1"
+    >
+      <span class="floating-api-button-default">
+        <span data-icon="api-arrows"></span>
+        <span>API</span>
+      </span>
+      <img class="floating-api-button-image" alt="" hidden />
+    </button>
+
     <script src="/js/character-profile.js?v=20261130-01" defer></script>
     <script src="/js/api-profiles-store.js?v=20261204-02" defer></script>
     <script src="/js/settings-store.js?v=20261204-02" defer></script>
@@ -2982,7 +3122,9 @@
     <link rel="stylesheet" href="/chat-history-search.css?v=20261201-07" />
     <link rel="stylesheet" href="/chat-message-actions.css?v=20261202-06" />
     <script src="/js/chat-message-actions.js?v=20261202-06" defer></script>
-    <script src="/app.js?v=20261204-02" defer></script>
+    <script src="/js/floating-api-button-store.js?v=20261205-01" defer></script>
+    <script src="/js/floating-api-button.js?v=20261205-01" defer></script>
+    <script src="/app.js?v=20261205-01" defer></script>
     <noscript>
       <div class="bootstrap-status bootstrap-status-error">
         <strong>浏览器没有启用 JavaScript</strong>

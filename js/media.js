@@ -132,6 +132,87 @@
     });
   }
 
+  function resizeAppIconToBlob(file, options = {}) {
+    const maxSize = Math.max(
+      1,
+      Math.round(Number(options.maxSize) || 512),
+    );
+    const quality = Number.isFinite(Number(options.quality))
+      ? Math.min(1, Math.max(0.1, Number(options.quality)))
+      : 0.9;
+
+    return new Promise((resolve, reject) => {
+      if (!isBlob(file)) {
+        reject(new Error("APP 图标文件无法读取。"));
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("APP 图标读取失败。"));
+      reader.onload = () => {
+        const image = new Image();
+        image.onerror = () => reject(new Error("APP 图标图片解析失败。"));
+        image.onload = () => {
+          const width = Number(image.naturalWidth);
+          const height = Number(image.naturalHeight);
+          const sourceSize = Math.min(width, height);
+          if (!sourceSize) {
+            reject(new Error("APP 图标图片尺寸无效。"));
+            return;
+          }
+
+          const outputSize = Math.min(maxSize, sourceSize);
+          const sourceX = Math.max(0, (width - sourceSize) / 2);
+          const sourceY = Math.max(0, (height - sourceSize) / 2);
+          const canvas = document.createElement("canvas");
+          canvas.width = outputSize;
+          canvas.height = outputSize;
+          const context = canvas.getContext("2d");
+          if (!context) {
+            reject(new Error("浏览器无法处理 APP 图标。"));
+            return;
+          }
+
+          context.clearRect(0, 0, outputSize, outputSize);
+          context.drawImage(
+            image,
+            sourceX,
+            sourceY,
+            sourceSize,
+            sourceSize,
+            0,
+            0,
+            outputSize,
+            outputSize,
+          );
+
+          const fallbackToPng = () => {
+            try {
+              resolve(dataUrlToBlob(canvas.toDataURL("image/png")));
+            } catch (error) {
+              reject(error);
+            }
+          };
+
+          if (typeof canvas.toBlob !== "function") {
+            fallbackToPng();
+            return;
+          }
+
+          canvas.toBlob((blob) => {
+            if (blob && blob.size) {
+              resolve(blob);
+              return;
+            }
+            fallbackToPng();
+          }, "image/webp", quality);
+        };
+        image.src = String(reader.result || "");
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
   function resizeContainedImageToBlob(file, options = {}) {
     const maxDimension = Number(options.maxDimension) || 1600;
     const quality = Number(options.quality) || 0.82;
@@ -218,6 +299,7 @@
     createObjectUrl,
     revokeObjectUrl,
     resizeImageToBlob,
+    resizeAppIconToBlob,
     resizeWallpaperToBlob,
     resizeMomentPhotoToBlob,
   };

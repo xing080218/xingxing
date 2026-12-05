@@ -41,6 +41,11 @@ function runTests() {
         imageId: "app-icon-memory",
       },
       {
+        id: "favorites",
+        defaultName: "收藏",
+        imageId: "app-icon-favorites",
+      },
+      {
         id: "self-profile",
         defaultName: "我",
         imageId: "app-icon-self-profile",

@@ -845,6 +845,22 @@
             updatedAt: Date.now(),
           });
         };
+
+        const favoritesRequest = appDataStore.get(
+          deletionModel.FAVORITES_APP_DATA_ID,
+        );
+        favoritesRequest.onsuccess = () => {
+          const record = favoritesRequest.result;
+          if (!record) return;
+          const nextData =
+            deletionModel.removeCharacterFromFavoriteData(record.data, id);
+          if (nextData === record.data) return;
+          appDataStore.put({
+            ...record,
+            data: nextData,
+            updatedAt: Date.now(),
+          });
+        };
       },
     );
 

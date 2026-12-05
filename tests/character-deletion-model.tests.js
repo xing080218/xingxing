@@ -181,4 +181,44 @@ assert.deepEqual(
   [null, {}, { members: [] }],
 );
 
+const favoriteData = {
+  version: 1,
+  records: [
+    {
+      id: "favorite-delete",
+      characterId,
+      content: "Delete this favorite",
+    },
+    {
+      id: "favorite-keep",
+      characterId: "character-keep",
+      content: "Keep this favorite",
+    },
+  ],
+  customField: { keep: true },
+};
+const nextFavoriteData = model.removeCharacterFromFavoriteData(
+  favoriteData,
+  characterId,
+);
+assert.notEqual(nextFavoriteData, favoriteData);
+assert.deepEqual(
+  nextFavoriteData.records.map((record) => record.id),
+  ["favorite-keep"],
+);
+assert.deepEqual(nextFavoriteData.customField, { keep: true });
+assert.equal(favoriteData.records.length, 2);
+assert.equal(
+  model.removeCharacterFromFavoriteData(
+    favoriteData,
+    "character-missing",
+  ),
+  favoriteData,
+);
+assert.equal(model.removeCharacterFromFavoriteData(null, characterId), null);
+assert.deepEqual(
+  model.removeCharacterFromFavoriteData({ records: "invalid" }, characterId),
+  { records: "invalid" },
+);
+
 console.log("character deletion model tests passed");

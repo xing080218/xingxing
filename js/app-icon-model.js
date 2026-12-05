@@ -46,6 +46,12 @@
       imageId: "app-icon-memory",
     }),
     Object.freeze({
+      id: "favorites",
+      defaultName: "收藏",
+      defaultIcon: "bookmark",
+      imageId: "app-icon-favorites",
+    }),
+    Object.freeze({
       id: "self-profile",
       defaultName: "我",
       defaultIcon: "user-round",

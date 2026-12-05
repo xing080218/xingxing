@@ -82,6 +82,8 @@ const icons = {
     '<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>',
   'trash-2':
     '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5"/><path d="M14 11v5"/>',
+  bookmark:
+    '<path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/>',
 };
 
 const characterProfile = window.PocketLabCharacterProfile;
@@ -233,14 +235,26 @@ async function initializeApp() {
     initializeFloatingApiProfilePicker();
     bindEvents();
     window.PocketLabChatMessageActions.init({
-      canOpen() {
-        if (state.activeView !== "chat") return false;
-        if (isChatInteractionLocked()) {
-          showToast("正在回复或保存，结束后才能删除消息。");
-          return false;
-        }
-        return true;
+      canOpen({ messageId } = {}) {
+        return (
+          state.activeView === "chat" &&
+          state.messages.some((message) => message.id === messageId)
+        );
       },
+      canFavorite({ messageId } = {}) {
+        return (
+          state.activeView === "chat" &&
+          state.messages.some((message) => message.id === messageId)
+        );
+      },
+      canDelete({ messageId } = {}) {
+        return (
+          state.activeView === "chat" &&
+          !isChatInteractionLocked() &&
+          state.messages.some((message) => message.id === messageId)
+        );
+      },
+      onFavorite: favoriteSingleChatMessage,
       onDelete: deleteSingleChatMessage,
     });
     await restoreSettings();
@@ -273,6 +287,11 @@ async function initializeApp() {
           modelName: settings.modelName,
         };
       },
+      onExit: () => showView("home"),
+    });
+    await window.PocketLabFavoritesApp.init({
+      getCharacters: () => state.characters,
+      hydrateIcons,
       onExit: () => showView("home"),
     });
     await window.PocketLabGroupChatEditor.init();
@@ -367,6 +386,7 @@ function cacheElements() {
     "beautify-view",
     "world-books-view",
     "memory-view",
+    "favorites-view",
     "self-profile-view",
     "guide-view",
     "status-time",
@@ -720,6 +740,9 @@ function bindEvents() {
       showView("memory", { roleId: state.activeCharacterId }),
     );
   document
+    .getElementById("open-favorites-app")
+    .addEventListener("click", () => showView("favorites"));
+  document
     .getElementById("beautify-back")
     .addEventListener("click", () => {
       if (window.PocketLabBeautify?.goBack?.()) return;
@@ -1010,6 +1033,7 @@ function showView(viewName, options = {}) {
     beautify: elements["beautify-view"],
     "world-books": elements["world-books-view"],
     memory: elements["memory-view"],
+    favorites: elements["favorites-view"],
     "self-profile": elements["self-profile-view"],
     guide: elements["guide-view"],
   };
@@ -1022,7 +1046,7 @@ function showView(viewName, options = {}) {
 
   if (!options.initial) {
     const scrollArea = views[viewName].querySelector(
-      ".character-list-scroll, .settings-scroll, .guide-scroll, .chat-mode-page:not([hidden]) .chat-scroll, .sms-scroll, .beautify-scroll, .world-book-scroll, .memory-scroll, .self-profile-scroll",
+      ".character-list-scroll, .settings-scroll, .guide-scroll, .chat-mode-page:not([hidden]) .chat-scroll, .sms-scroll, .beautify-scroll, .world-book-scroll, .memory-scroll, .favorites-scroll, .self-profile-scroll",
     );
     if (scrollArea) scrollArea.scrollTop = 0;
   }
@@ -1062,6 +1086,10 @@ function showView(viewName, options = {}) {
     window.PocketLabMemoryApp.open({
       roleId: options.roleId,
     });
+  }
+
+  if (viewName === "favorites" && window.PocketLabFavoritesApp) {
+    window.PocketLabFavoritesApp.open();
   }
 
   if (viewName === "self-profile" && window.PocketLabSelfProfileApp) {
@@ -3474,7 +3502,7 @@ async function deleteEditingCharacter() {
     setLocalDataStatus(
       "success",
       "角色已删除",
-      `“${deletedCharacter.name}”的角色资料、聊天、记忆、短信、角色朋友圈和朋友圈互动已清理。`,
+      `“${deletedCharacter.name}”的角色资料、聊天、记忆、收藏、短信、角色朋友圈和朋友圈互动已清理。`,
       "群聊仍会保留，但成员列表已经移除这个角色。",
     );
     showToast(`“${deletedCharacter.name}”已删除。`);
@@ -3493,6 +3521,7 @@ async function refreshAfterCharacterDeletion() {
     window.PocketLabGroupChatEditor.refresh(),
     window.PocketLabSmsApp.refresh({ silent: true }),
     window.PocketLabMomentsApp.refresh(),
+    window.PocketLabFavoritesApp.refresh({ silent: true }),
   ]);
   state.groupChats = await window.PocketLabStorage.listGroupChats();
   await updateStorageUsage();
@@ -4540,6 +4569,108 @@ function deleteTurn(turnId) {
   persistMessages();
   renderChat();
   showToast("本轮对话已彻底删除。");
+}
+
+async function favoriteSingleChatMessage({
+  messageId,
+  partIndex = null,
+} = {}) {
+  const roleId = state.activeCharacterId;
+  const targetMessage = state.messages.find(
+    (message) => message.id === messageId,
+  );
+  if (!roleId || !state.character?.id || !targetMessage) {
+    showToast(
+      "没有找到这条消息，可能已经删除；请刷新页面后重试。",
+    );
+    return false;
+  }
+
+  const chatMode = getChatMode(targetMessage.chatMode);
+  const normalizedPartIndex =
+    partIndex === null || partIndex === undefined || partIndex === ""
+      ? null
+      : Number(partIndex);
+  const isAssistantBubble =
+    targetMessage.role === "assistant" &&
+    !isOfflineChatMode(chatMode) &&
+    Number.isInteger(normalizedPartIndex) &&
+    normalizedPartIndex >= 0;
+  let bubbleIndex = null;
+  let content = "";
+
+  if (isAssistantBubble) {
+    const storedLines = characterProfile.normalizeReplyLines(
+      targetMessage.replyLines,
+    );
+    const allLines = storedLines.length
+      ? storedLines
+      : splitReplyLines(
+          targetMessage.content || targetMessage.speech || "",
+        );
+    if (normalizedPartIndex >= allLines.length) {
+      showToast(
+        "没有找到这个气泡，可能已经变化；请关闭后重新长按。",
+      );
+      return false;
+    }
+    bubbleIndex = normalizedPartIndex;
+    content = allLines[normalizedPartIndex];
+  } else {
+    content =
+      targetMessage.content || targetMessage.speech || "";
+  }
+
+  content = String(content || "").trim();
+  if (!content) {
+    showToast("这条消息没有可收藏的文字内容。");
+    return false;
+  }
+
+  try {
+    const store = window.PocketLabChatFavoritesStore;
+    if (!store || typeof store.add !== "function") {
+      throw new Error("收藏存储模块没有加载。");
+    }
+    const now = Date.now();
+    const result = await store.add({
+      id: `favorite-${createId()}`,
+      characterId: roleId,
+      characterName: state.character.name || "未命名角色",
+      messageId,
+      bubbleIndex,
+      sender:
+        targetMessage.role === "user" ? "user" : "assistant",
+      chatMode,
+      content,
+      messageCreatedAt:
+        Number(targetMessage.createdAt) || now,
+      createdAt: now,
+    });
+
+    if (result.duplicate) {
+      showToast("这条消息已经收藏过了。");
+      return false;
+    }
+    showToast(
+      isAssistantBubble
+        ? "已收藏这条角色气泡。"
+        : targetMessage.role === "user"
+          ? "已收藏你发送的消息。"
+          : "已收藏这条线下剧情。",
+    );
+    return true;
+  } catch (error) {
+    console.error("收藏聊天消息失败。", error);
+    if (window.PocketLabStorage?.describeError) {
+      reportStorageError(error, "保存收藏");
+    } else {
+      showToast(
+        "收藏保存失败。请检查浏览器存储权限或剩余空间后重试。",
+      );
+    }
+    return false;
+  }
 }
 
 async function deleteSingleChatMessage({ messageId, partIndex = null } = {}) {

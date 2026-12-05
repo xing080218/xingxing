@@ -48,6 +48,7 @@ function runTests() {
       "world-books",
       "settings",
       "memory",
+      "favorites",
     ]),
     dockOrder: ["self-profile"],
   });
@@ -82,6 +83,7 @@ function runTests() {
     "Apps that already fit inside the first 16 slots must keep their position.",
   );
   assert.equal(twelveSlotLayout.homeSlots[0], "memory");
+  assert.equal(twelveSlotLayout.homeSlots[1], "favorites");
   assert.equal(
     twelveSlotLayout.homeSlots.includes("guide"),
     false,
@@ -133,6 +135,7 @@ function runTests() {
     "extra-app",
     "sms",
     "memory",
+    "favorites",
   ]));
   assert.deepEqual(rowFiveLayout.dockOrder, ["self-profile"]);
   assertAllAppsOnce(rowFiveLayout, rowFiveAppIds);
@@ -184,7 +187,7 @@ function runTests() {
         "world-books",
         "settings",
         null,
-        null,
+        "favorites",
         null,
         null,
         "memory",
@@ -203,6 +206,7 @@ function runTests() {
         "memory",
         "settings",
         "world-books",
+        "favorites",
       ]),
       dockOrder: ["self-profile"],
     },
@@ -218,6 +222,7 @@ function runTests() {
         "world-books",
         null,
         "memory",
+        "favorites",
       ]),
       dockOrder: ["self-profile", "settings"],
     },
@@ -233,7 +238,7 @@ function runTests() {
         "world-books",
         "settings",
         "memory",
-        null,
+        "favorites",
         null,
         null,
         "self-profile",
@@ -252,6 +257,7 @@ function runTests() {
         "world-books",
         "settings",
         "memory",
+        "favorites",
       ]),
       dockOrder: ["chat"],
     },
@@ -284,6 +290,7 @@ function runTests() {
         "sms",
         "world-books",
         "memory",
+        "favorites",
       ]),
       dockOrder: ["self-profile"],
     },
@@ -305,6 +312,7 @@ function runTests() {
         "world-books",
         "sms",
         "memory",
+        "favorites",
       ]),
       dockOrder: ["self-profile", "settings"],
     },
@@ -327,6 +335,7 @@ function runTests() {
         "world-books",
         "memory",
         "settings",
+        "favorites",
       ]),
       dockOrder: ["self-profile"],
     },
@@ -349,7 +358,7 @@ function runTests() {
     ),
     {
       version: 4,
-      homeSlots: withEmptySlots(["sms", "memory"]),
+      homeSlots: withEmptySlots(["sms", "memory", "favorites"]),
       dockOrder: ["self-profile", "settings", "chat", "world-books"],
     },
   );
@@ -370,6 +379,7 @@ function runTests() {
         "world-books",
         "settings",
         "memory",
+        "favorites",
       ]),
       dockOrder: ["self-profile"],
     },

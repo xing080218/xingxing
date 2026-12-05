@@ -15,7 +15,10 @@ function readDefaultMemorySlot() {
 }
 
 function runTests() {
-  assert.deepEqual(model.DEFAULT_HOME_ORDER.slice(-2), ["settings", "memory"]);
+  assert.deepEqual(model.DEFAULT_HOME_ORDER.slice(-2), [
+    "memory",
+    "favorites",
+  ]);
   assert.equal(readDefaultMemorySlot(), 4);
 
   assert.match(
@@ -55,7 +58,7 @@ function runTests() {
     "memory",
     "Removing the guide app must not move an existing memory entry.",
   );
-  assert.equal(legacyLayout.homeSlots[0], null);
+  assert.equal(legacyLayout.homeSlots[0], "favorites");
   assert.equal(legacyLayout.homeSlots.includes("guide"), false);
 
   console.log("Home-screen memory entry tests passed.");

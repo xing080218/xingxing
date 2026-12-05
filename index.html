@@ -219,6 +219,7 @@
     <link rel="stylesheet" href="/styles.css?v=20261204-02" />
     <link rel="stylesheet" href="/world-book.css?v=20261202-04" />
     <link rel="stylesheet" href="/beautify.css?v=20261202-04" />
+    <link rel="stylesheet" href="/app-icon-settings.css?v=20261205-03" />
     <link rel="stylesheet" href="/chat-appearance.css?v=20261202-11" />
     <link rel="stylesheet" href="/self-profile.css?v=20261202-04" />
     <link rel="stylesheet" href="/home-screen.css?v=20261129-04" />
@@ -408,7 +409,7 @@
                     <span class="app-icon app-chat">
                       <span data-icon="message-circle"></span>
                     </span>
-                    <span>对话</span>
+                    <span class="home-app-label">对话</span>
                   </button>
                   <button
                     class="app-icon-button home-app-tile"
@@ -421,7 +422,7 @@
                       <span data-icon="message-square-text"></span>
                       <span class="sms-unread-badge" id="sms-unread-badge" hidden></span>
                     </span>
-                    <span>短信</span>
+                    <span class="home-app-label">短信</span>
                   </button>
                   <button
                     class="app-icon-button home-app-tile"
@@ -432,7 +433,7 @@
                     <span class="app-icon app-world-book">
                       <span data-icon="book-open"></span>
                     </span>
-                    <span>世界书</span>
+                    <span class="home-app-label">世界书</span>
                   </button>
                   <button
                     class="app-icon-button home-app-tile"
@@ -443,7 +444,7 @@
                     <span class="app-icon app-settings">
                       <span data-icon="settings"></span>
                     </span>
-                    <span>设置</span>
+                    <span class="home-app-label">设置</span>
                   </button>
                   <button
                     class="app-icon-button home-app-tile"
@@ -455,7 +456,7 @@
                     <span class="app-icon app-memory">
                       <span data-icon="sparkles"></span>
                     </span>
-                    <span>记忆</span>
+                    <span class="home-app-label">记忆</span>
                   </button>
                 </div>
                 <span
@@ -480,7 +481,7 @@
                     <span class="app-icon app-self-profile" aria-hidden="true">
                       <span data-icon="user-round"></span>
                     </span>
-                    <span>我</span>
+                    <span class="home-app-label">我</span>
                   </button>
                 </div>
 
@@ -1978,13 +1979,36 @@
                     aria-hidden="true"
                     hidden
                   >
-                    <div class="beautify-coming-soon">
-                      <span class="beautify-coming-icon" aria-hidden="true">
-                        <span data-icon="layout-grid"></span>
-                      </span>
-                      <p class="eyebrow">ICONS & LAYOUT</p>
-                      <h2>图标布局等待后续</h2>
-                      <p>后续可在这里继续调整主屏幕图标大小和显示样式。</p>
+                    <div class="app-icon-settings">
+                      <div class="beautify-panel-heading">
+                        <div>
+                          <p class="eyebrow">ICONS & LAYOUT</p>
+                          <h2>APP 图标与名称</h2>
+                        </div>
+                        <p>逐项上传正方形图标并修改名称。主屏幕与 Dock 会同步更新。</p>
+                      </div>
+
+                      <div
+                        class="app-icon-settings-status"
+                        id="app-icon-settings-status"
+                        data-state="idle"
+                        role="status"
+                        aria-live="polite"
+                      >
+                        <span class="app-icon-settings-status-mark" aria-hidden="true"></span>
+                        <div class="app-icon-settings-status-copy">
+                          <strong id="app-icon-settings-status-title">正在读取图标</strong>
+                          <p id="app-icon-settings-status-message">
+                            正在读取当前浏览器保存的 APP 图标与名称。
+                          </p>
+                        </div>
+                      </div>
+
+                      <div
+                        class="app-icon-settings-list"
+                        id="app-icon-settings-list"
+                        aria-label="全部 APP 图标设置"
+                      ></div>
                     </div>
                   </section>
 
@@ -3176,6 +3200,9 @@
     <script src="/js/character-deletion-model.js?v=20261202-02" defer></script>
     <script src="/js/memory-model.js?v=20261202-12" defer></script>
     <script src="/js/storage.js?v=20261202-12" defer></script>
+    <script src="/js/app-icon-model.js?v=20261205-03" defer></script>
+    <script src="/js/app-icon-store.js?v=20261205-03" defer></script>
+    <script src="/js/app-icon-settings.js?v=20261205-03" defer></script>
     <script src="/js/character-emotion-parser.js?v=20261130-05" defer></script>
     <script src="/js/character-emotion-context.js?v=20261130-05" defer></script>
     <script src="/js/chat-stream-client.js?v=20261130-05" defer></script>
@@ -3232,7 +3259,7 @@
     <script src="/js/chat-message-actions.js?v=20261202-06" defer></script>
     <script src="/js/floating-api-button-store.js?v=20261205-01" defer></script>
     <script src="/js/floating-api-button.js?v=20261205-03" defer></script>
-    <script src="/app.js?v=20261205-02" defer></script>
+    <script src="/app.js?v=20261205-03" defer></script>
     <noscript>
       <div class="bootstrap-status bootstrap-status-error">
         <strong>浏览器没有启用 JavaScript</strong>

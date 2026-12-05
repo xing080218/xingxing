@@ -250,6 +250,11 @@ async function initializeApp() {
       onError: reportStorageError,
     });
     await window.PocketLabSelfProfileApp.init();
+    await window.PocketLabAppIconSettings.init({
+      onError: reportStorageError,
+      onSaved: updateStorageUsage,
+      hydrateIcons,
+    });
     await window.PocketLabSmsApp.init({
       normalizeError: normalizeConnectionError,
       onStorageError: reportStorageError,
@@ -279,6 +284,7 @@ async function initializeApp() {
       onError: reportStorageError,
       onSaved: updateStorageUsage,
     });
+    window.PocketLabAppIconSettings.applyAll();
     window.PocketLabLockScreen.init({
       backgroundUrl: window.PocketLabBeautify.getBackgroundUrl("lock"),
     });
@@ -1040,10 +1046,12 @@ function showView(viewName, options = {}) {
     !options.initial
   ) {
     window.PocketLabHomeScreenApp.refresh({ silent: true });
+    window.PocketLabAppIconSettings?.applyAll?.();
   }
 
   if (viewName === "beautify" && window.PocketLabBeautify) {
     window.PocketLabBeautify.refresh();
+    window.PocketLabAppIconSettings?.applyAll?.();
   }
 
   if (viewName === "world-books" && window.PocketLabWorldBookApp) {
@@ -2319,6 +2327,7 @@ async function importBackupFile(event) {
     await window.PocketLabMomentsApp.refresh();
     state.groupChats = await window.PocketLabStorage.listGroupChats();
     await window.PocketLabBeautify.reload();
+    await window.PocketLabAppIconSettings.reload();
     renderChat();
     await updateStorageUsage();
     setLocalDataStatus(
@@ -2356,6 +2365,11 @@ async function waitForPendingLocalSaves() {
     typeof window.PocketLabSmsStore.waitForIdle === "function"
       ? window.PocketLabSmsStore.waitForIdle()
       : Promise.resolve();
+  const appIconSave =
+    window.PocketLabAppIconSettings &&
+    typeof window.PocketLabAppIconSettings.flush === "function"
+      ? window.PocketLabAppIconSettings.flush()
+      : Promise.resolve();
   await Promise.all([
     messageSaveChain,
     characterSaveChain,
@@ -2363,6 +2377,7 @@ async function waitForPendingLocalSaves() {
     momentsSave,
     momentsReactionWait,
     smsSave,
+    appIconSave,
   ]);
 }
 

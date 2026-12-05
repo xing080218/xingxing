@@ -10,29 +10,43 @@
   display: none;
 }
 
-.chat-message-actions-delete {
+.chat-message-actions-rail {
   position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  pointer-events: auto;
+}
+
+.chat-message-action-button {
   display: grid;
   place-items: center;
   width: 34px;
   height: 34px;
   padding: 0;
-  border: 1px solid rgba(177, 85, 79, 0.24);
   border-radius: 50%;
-  color: #a74e48;
-  background: rgba(255, 252, 251, 0.96);
+  background: rgba(255, 253, 252, 0.96);
   box-shadow:
     0 7px 18px rgba(55, 79, 91, 0.18),
     inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  pointer-events: auto;
   cursor: pointer;
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
-  animation: chat-message-delete-pop 160ms cubic-bezier(0.2, 0.78, 0.24, 1)
-    both;
+  animation: chat-message-action-pop 160ms
+    cubic-bezier(0.2, 0.78, 0.24, 1) both;
 }
 
-.chat-message-actions-delete svg {
+.chat-message-action-favorite {
+  border: 1px solid rgba(54, 130, 164, 0.25);
+  color: #32718d;
+}
+
+.chat-message-action-delete {
+  border: 1px solid rgba(177, 85, 79, 0.24);
+  color: #a74e48;
+}
+
+.chat-message-action-button svg {
   width: 17px;
   height: 17px;
   fill: none;
@@ -42,16 +56,20 @@
   stroke-linejoin: round;
 }
 
-.chat-message-actions-delete:active {
+.chat-message-action-favorite svg {
+  fill: rgba(50, 113, 141, 0.08);
+}
+
+.chat-message-action-button:active {
   transform: scale(0.94);
 }
 
-.chat-message-actions-delete:disabled {
+.chat-message-action-button:disabled {
   cursor: wait;
-  opacity: 0.62;
+  opacity: 0.5;
 }
 
-.chat-message-actions-delete:focus-visible {
+.chat-message-action-button:focus-visible {
   outline: 2px solid rgba(37, 154, 211, 0.78);
   outline-offset: 2px;
 }
@@ -64,8 +82,8 @@
 }
 
 .chat-mode-page.is-active
-  .message-row-user.has-inline-message-delete {
-  padding-right: 47px;
+  .message-row-user.has-inline-message-actions {
+  padding-right: 82px;
 }
 
 .message-bubble.is-message-action-active,
@@ -73,7 +91,7 @@
   outline: none;
 }
 
-@keyframes chat-message-delete-pop {
+@keyframes chat-message-action-pop {
   from {
     opacity: 0;
     transform: scale(0.72);
@@ -85,15 +103,15 @@
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .chat-message-actions-delete {
-    background: #fffaf8;
+  .chat-message-action-button {
+    background: #fffdfc;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .chat-message-actions-delete {
+  .chat-message-action-button {
     animation: none;
   }
 }

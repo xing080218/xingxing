@@ -26,6 +26,7 @@
     "world-books",
     "settings",
     "memory",
+    "favorites",
   ]);
   const DEFAULT_DOCK_ORDER = Object.freeze(["self-profile"]);
   const DEFAULT_APP_IDS = Object.freeze([

@@ -13,6 +13,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, () => {
   const SMS_APP_DATA_ID = "sms.v1";
   const MOMENTS_APP_DATA_ID = "moments.v1";
+  const FAVORITES_APP_DATA_ID = "chat-favorites.v1";
 
   function normalizeId(value) {
     if (typeof value !== "string") return "";
@@ -130,11 +131,36 @@
     return changed ? nextRecords : records;
   }
 
+  function removeCharacterFromFavoriteData(value, characterId) {
+    const id = normalizeId(characterId);
+    if (
+      !id ||
+      !value ||
+      typeof value !== "object" ||
+      Array.isArray(value) ||
+      !Array.isArray(value.records)
+    ) {
+      return value;
+    }
+
+    const records = value.records.filter(
+      (record) => !recordMatchesId(record, "characterId", id),
+    );
+    if (records.length === value.records.length) return value;
+
+    return {
+      ...value,
+      records,
+    };
+  }
+
   return Object.freeze({
     SMS_APP_DATA_ID,
     MOMENTS_APP_DATA_ID,
+    FAVORITES_APP_DATA_ID,
     removeCharacterFromSmsData,
     removeCharacterFromMomentData,
     removeCharacterFromGroupChats,
+    removeCharacterFromFavoriteData,
   });
 });

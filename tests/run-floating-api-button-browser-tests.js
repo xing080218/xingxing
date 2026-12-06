@@ -14,6 +14,7 @@ const STORAGE_KEYS = {
   imageUrl: "pocket-lab-floating-api-image-url",
   scale: "pocket-lab-floating-api-scale",
   position: "pocket-lab-floating-api-position",
+  color: "pocket-lab-floating-api-color",
 };
 const PROFILE_STORAGE_KEYS = {
   profiles: "pocket-lab-api-profiles",
@@ -316,6 +317,9 @@ async function readButtonState(cdp) {
       const apiLabel = button.querySelector(".floating-api-button-default-label");
       const profileName = button.querySelector(".floating-api-button-profile-name");
       const previewButton = document.getElementById("floating-api-preview-button");
+      const colorInput = document.getElementById("floating-api-color");
+      const colorOutput = document.getElementById("floating-api-color-value");
+      const colorReset = document.getElementById("floating-api-color-reset");
       const previewAvatar = previewButton.querySelector(
         ".floating-api-button-default-avatar",
       );
@@ -329,6 +333,7 @@ async function readButtonState(cdp) {
       const profileNameRect = profileName.getBoundingClientRect();
       const screenRect = screen.getBoundingClientRect();
       const style = getComputedStyle(button);
+      const previewStyle = getComputedStyle(previewButton);
       const avatarStyle = getComputedStyle(avatar);
       const apiLabelStyle = getComputedStyle(apiLabel);
       const profileNameStyle = getComputedStyle(profileName);
@@ -339,7 +344,8 @@ async function readButtonState(cdp) {
       const storage = {
         imageUrl: localStorage.getItem(${JSON.stringify(STORAGE_KEYS.imageUrl)}),
         scale: localStorage.getItem(${JSON.stringify(STORAGE_KEYS.scale)}),
-        position: localStorage.getItem(${JSON.stringify(STORAGE_KEYS.position)})
+        position: localStorage.getItem(${JSON.stringify(STORAGE_KEYS.position)}),
+        color: localStorage.getItem(${JSON.stringify(STORAGE_KEYS.color)})
       };
       return {
         buttonRect: {
@@ -417,6 +423,19 @@ async function readButtonState(cdp) {
         ariaHidden: button.getAttribute("aria-hidden"),
         visibility: style.visibility,
         opacity: style.opacity,
+        backgroundColor: style.backgroundColor,
+        previewBackgroundColor: previewStyle.backgroundColor,
+        colorControlValue: colorInput.value.toUpperCase(),
+        colorOutput: colorOutput.textContent.trim(),
+        colorResetDisabled: colorReset.disabled,
+        colorVariable: button.style
+          .getPropertyValue("--floating-api-custom-color")
+          .trim()
+          .toUpperCase(),
+        previewColorVariable: previewButton.style
+          .getPropertyValue("--floating-api-custom-color")
+          .trim()
+          .toUpperCase(),
         storage
       };
     })()
@@ -459,6 +478,17 @@ async function setScale(cdp, percent) {
     (() => {
       const input = document.getElementById("floating-api-scale");
       input.value = ${JSON.stringify(String(percent))};
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    })()
+  `);
+}
+
+async function setColor(cdp, color) {
+  await cdp.evaluate(`
+    (() => {
+      const input = document.getElementById("floating-api-color");
+      input.value = ${JSON.stringify(color)};
       input.dispatchEvent(new Event("input", { bubbles: true }));
       input.dispatchEvent(new Event("change", { bubbles: true }));
     })()
@@ -628,6 +658,14 @@ async function run() {
     assert.equal(state.visibility, "visible");
     assert.equal(state.defaultHidden, false);
     assert.equal(state.imageHidden, true);
+    assert.equal(state.storage.color, null);
+    assert.equal(state.colorControlValue, "#101518");
+    assert.equal(state.colorOutput, "#101518");
+    assert.equal(state.colorResetDisabled, true);
+    assert.equal(state.colorVariable, "#101518");
+    assert.equal(state.previewColorVariable, "#101518");
+    assert.equal(state.backgroundColor, "rgb(16, 21, 24)");
+    assert.equal(state.previewBackgroundColor, "rgb(16, 21, 24)");
     assert.equal(state.profileName, "未选择 API 配置");
     assert.equal(state.previewProfileName, "未选择 API 配置");
     assert.ok(["grid", "inline-grid"].includes(state.buttonDisplay));
@@ -982,6 +1020,49 @@ async function run() {
       "floating API settings page",
     );
 
+    // The default capsule accepts a custom color immediately. The same value
+    // drives the settings preview and the global floating button.
+    state = await readButtonState(cdp);
+    assert.equal(state.colorControlValue, "#101518");
+    assert.equal(state.colorOutput, "#101518");
+    assert.equal(state.colorResetDisabled, true);
+    assert.equal(state.storage.color, null);
+    await setColor(cdp, "#8AB4C7");
+    await waitForValue(
+      cdp,
+      `localStorage.getItem(${JSON.stringify(STORAGE_KEYS.color)}) === "#8AB4C7" &&
+        document.getElementById("floating-api-color-value").textContent.trim() === "#8AB4C7" &&
+        !document.getElementById("floating-api-color-reset").disabled &&
+        document.getElementById("floating-api-button").style
+          .getPropertyValue("--floating-api-custom-color").trim().toUpperCase() === "#8AB4C7" &&
+        document.getElementById("floating-api-preview-button").style
+          .getPropertyValue("--floating-api-custom-color").trim().toUpperCase() === "#8AB4C7"`,
+      "custom floating button color",
+    );
+    state = await readButtonState(cdp);
+    assert.equal(state.colorControlValue, "#8AB4C7");
+    assert.equal(state.colorOutput, "#8AB4C7");
+    assert.equal(state.colorResetDisabled, false);
+    assert.equal(state.colorVariable, "#8AB4C7");
+    assert.equal(state.previewColorVariable, "#8AB4C7");
+    assert.equal(state.backgroundColor, "rgb(138, 180, 199)");
+    assert.equal(state.previewBackgroundColor, "rgb(138, 180, 199)");
+    const customColorScreenshot = await cdp.send("Page.captureScreenshot", {
+      format: "png",
+      captureBeyondViewport: false,
+      clip: {
+        x: Math.max(0, state.buttonRect.left - 18),
+        y: Math.max(0, state.buttonRect.top - 18),
+        width: state.buttonRect.width + 36,
+        height: state.buttonRect.height + 36,
+        scale: 3,
+      },
+    });
+    fs.writeFileSync(
+      path.join(ARTIFACT_DIR, "floating-api-custom-color-button-mobile.png"),
+      Buffer.from(customColorScreenshot.data, "base64"),
+    );
+
     // A valid transparent image replaces the default capsule in both preview
     // and the global floating button.
     const validImage = "/assets/icons/favicon-64.png";
@@ -1005,6 +1086,10 @@ async function run() {
       })()`,
       "valid floating image",
     );
+    state = await readButtonState(cdp);
+    assert.equal(state.hasImage, true);
+    assert.equal(state.backgroundColor, "rgba(0, 0, 0, 0)");
+    assert.equal(state.previewBackgroundColor, "rgba(0, 0, 0, 0)");
 
     await setScale(cdp, 120);
     await waitForValue(
@@ -1135,6 +1220,8 @@ async function run() {
     await waitForValue(
       cdp,
       `document.getElementById("floating-api-button").classList.contains("has-image") &&
+        localStorage.getItem(${JSON.stringify(STORAGE_KEYS.color)}) === "#8AB4C7" &&
+        document.getElementById("floating-api-color-value").textContent.trim() === "#8AB4C7" &&
         document
           .querySelector("#floating-api-button .floating-api-button-profile-name")
           .textContent.trim() === ${JSON.stringify(RENAMED_PROFILE_NAME)}`,
@@ -1145,6 +1232,14 @@ async function run() {
     assert.equal(afterReload.previewProfileName, RENAMED_PROFILE_NAME);
     assert.equal(afterReload.storage.imageUrl, validImage);
     assert.equal(afterReload.storage.scale, "1.2");
+    assert.equal(afterReload.storage.color, "#8AB4C7");
+    assert.equal(afterReload.colorControlValue, "#8AB4C7");
+    assert.equal(afterReload.colorOutput, "#8AB4C7");
+    assert.equal(afterReload.colorResetDisabled, false);
+    assert.equal(afterReload.colorVariable, "#8AB4C7");
+    assert.equal(afterReload.previewColorVariable, "#8AB4C7");
+    assert.equal(afterReload.backgroundColor, "rgba(0, 0, 0, 0)");
+    assert.equal(afterReload.previewBackgroundColor, "rgba(0, 0, 0, 0)");
     assert.equal(afterReload.storage.position, beforeReload.storage.position);
     const beforeReloadX =
       (beforeReload.buttonRect.centerX - beforeReload.screenRect.left) /
@@ -1194,11 +1289,16 @@ async function run() {
       cdp,
       `document.getElementById("settings-floating-api-page").getAttribute("aria-hidden") === "false" &&
         document.getElementById("floating-api-image-url").value === ${JSON.stringify(validImage)} &&
-        document.getElementById("floating-api-scale").value === "120"`,
+        document.getElementById("floating-api-scale").value === "120" &&
+        document.getElementById("floating-api-color").value.toUpperCase() === "#8AB4C7" &&
+        document.getElementById("floating-api-color-value").textContent.trim() === "#8AB4C7" &&
+        !document.getElementById("floating-api-color-reset").disabled`,
       "restored floating settings",
     );
     await cdp.evaluate(
-      `document.querySelector(".floating-api-settings").scrollIntoView({ block: "center" })`,
+      `document.getElementById("floating-api-color")
+        .closest(".field")
+        .scrollIntoView({ block: "center" })`,
     );
     await sleep(180);
     const screenshot = await cdp.send("Page.captureScreenshot", {
@@ -1208,6 +1308,32 @@ async function run() {
     fs.writeFileSync(
       path.join(ARTIFACT_DIR, "floating-api-settings-mobile.png"),
       Buffer.from(screenshot.data, "base64"),
+    );
+
+    // Reset clears the saved color. A custom image must remain transparent
+    // while active, then the default capsule returns to its original color.
+    await cdp.evaluate(
+      `document.getElementById("floating-api-color-reset").click()`,
+    );
+    await waitForValue(
+      cdp,
+      `localStorage.getItem(${JSON.stringify(STORAGE_KEYS.color)}) === null &&
+        document.getElementById("floating-api-color").value.toUpperCase() === "#101518" &&
+        document.getElementById("floating-api-color-value").textContent.trim() === "#101518" &&
+        document.getElementById("floating-api-color-reset").disabled &&
+        document.getElementById("floating-api-button").style
+          .getPropertyValue("--floating-api-custom-color").trim().toUpperCase() === "#101518" &&
+        document.getElementById("floating-api-button").classList.contains("has-image") &&
+        getComputedStyle(document.getElementById("floating-api-button")).backgroundColor === "rgba(0, 0, 0, 0)"`,
+      "reset custom color while image is active",
+    );
+    await setImageUrl(cdp, "");
+    await waitForValue(
+      cdp,
+      `!document.getElementById("floating-api-button").classList.contains("has-image") &&
+        getComputedStyle(document.getElementById("floating-api-button")).backgroundColor === "rgb(16, 21, 24)" &&
+        getComputedStyle(document.getElementById("floating-api-preview-button")).backgroundColor === "rgb(16, 21, 24)"`,
+      "default capsule color after reset",
     );
 
     // The button stays fully inside the virtual phone at narrow mobile,
@@ -1253,6 +1379,10 @@ async function run() {
             ARTIFACT_DIR,
             "floating-api-default-button-mobile.png",
           ),
+          customColorScreenshot: path.join(
+            ARTIFACT_DIR,
+            "floating-api-custom-color-button-mobile.png",
+          ),
           pickerScreenshot: path.join(
             ARTIFACT_DIR,
             "floating-api-profile-picker-mobile.png",
@@ -1272,6 +1402,9 @@ async function run() {
             "manage API settings route",
             "close button, backdrop, and Escape dismissal",
             "six settings entries",
+            "custom color updates the preview and global button immediately",
+            "custom image remains transparent while color is saved",
+            "custom color persists after reload and can be reset",
             "custom image preview and global image",
             "scale persistence",
             "broken image fallback",

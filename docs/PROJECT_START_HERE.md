@@ -2,7 +2,7 @@
 
 > 这是项目唯一的长期规则与制作经验入口。开始工作前先读完本文，再读相关代码。
 >
-> 最后更新：2026-12-05
+> 最后更新：2026-12-06
 
 ## 1. 每次开工的执行顺序
 
@@ -221,8 +221,8 @@
 - `js/chat-stream-reveal.js`：把主聊流式 speech 按稳定节奏排入待显示气泡，标签内容不进入界面。
 - `js/chat-list-model.js`：人物列表的最新消息选择、单行预览、相对时间和按最近聊天排序。
 - `js/conversation-tabs.js`：对话 App 底部“对话 / 朋友圈”分组、键盘切换、标题与入口显隐。
-- `js/floating-api-button-store.js`：API 悬浮按钮的图片 URL、缩放和归一化位置校验及 localStorage 读写。
-- `js/floating-api-button.js`：全局 API 悬浮按钮、短按打开档案选择器、长按拖拽、图片加载回退、设置页实时预览和跨标签页同步。
+- `js/floating-api-button-store.js`：API 悬浮按钮的图片 URL、缩放、颜色和归一化位置校验及 localStorage 读写。
+- `js/floating-api-button.js`：全局 API 悬浮按钮、短按打开档案选择器、长按拖拽、颜色与图片实时预览、图片加载回退和跨标签页同步。
 - `js/floating-api-profile-picker.js`：读取已保存 API 档案、显示当前档案、切换生效、管理入口、空状态、焦点限制和关闭交互。
 - `js/moments-model-v6.js`：朋友圈文字、照片和角色评论回复校验，Unicode 字数、图片编号规范化、排序和 `moments.v1` 数据迁移。
 - `js/moments-store.js`：通过 IndexedDB `appData` 稳定编号串行读取、发布、回复保存、照片 Blob 写入和等待写入。
@@ -446,7 +446,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\provider-timeout
 - 正式项目为 `xingxing`，正式网址为 `https://yingxingyu.com/`；项目保持公开访问，不启用 SSO 或密码保护，除非用户明确要求。
 - 测试网址为 `https://test.yingxingyu.com/`；对应分支为 `test`，DNS 和 HTTPS 已启用。每次合并后先等待 Vercel 部署完成，再用真实浏览器分别检查电脑和手机尺寸。
 - 本机 PowerShell、Windows `curl` 或 Node 出现证书/Schannel 错误时，先改用无头 Chrome 访问测试网址；Chrome 能加载页面且后续改动会触发 Vercel 部署时，不为本机工具错误重配 DNS。
-- Git 推送遇到 `SEC_E_NO_CREDENTIALS` 时，使用 `work/.tools/mingit` 的 OpenSSL 后端并临时加载系统根证书 PEM；PEM 放在已忽略的 `work/`，不得关闭 SSL 校验或提交证书文件。创建 MR 使用 GitHub API，令牌只在进程内使用且不得输出。
+- Git 推送遇到 `SEC_E_NO_CREDENTIALS` 时，使用 `work/.tools/mingit` 的 OpenSSL 后端并临时加载系统根证书 PEM；PEM 放在已忽略的 `work/`，不得关闭 SSL 校验或提交证书文件。推送和 MR 统一使用已登录的 GitHub CLI，令牌不得输出。
 - 自有域名的根域名使用阿里云 A 记录指向 Vercel，`www` 使用 CNAME；根域名是当前唯一正式入口，`www` 未完成稳定验证前不要发给用户。
 - 若中国大陆网络把 `vercel.app` 域名解析到异常地址，先确认 DNS 结果；`yingxingyu.com` 已作为长期入口，不能把错误 IP 写进代码。
 - `xingxing-tan.vercel.app` 超时但外部检查为 `Ready` 且健康接口返回 200 时，判断为用户网络到 `vercel.app` 的线路或域名拦截，不要反复重新部署；临时测试可用 Cloudflare Quick Tunnel 指向本机 `http://127.0.0.1:4176`，必须明确它依赖本机服务和隧道进程，永久访问使用 `https://yingxingyu.com/`。
@@ -462,7 +462,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\provider-timeout
 - PowerShell 严格模式下不能直接读取 `ConvertFrom-Json` 结果里的可选字段；统一通过 `PSObject.Properties` 安全读取，并用空配置回归测试确认返回 400 和检查建议。
 - 手工代码修改使用补丁工具；批量格式化或机械拆分后再运行语法检查。
 - 终端命令统一使用 PowerShell，不切换到 Bash；脚本测试统一通过 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File` 启动，并显式传入项目目录和端口。
-- GitHub HTTPS 报 `SEC_E_NO_CREDENTIALS` 时，继续使用 Mingit，并在当前命令中显式启用 `http.sslBackend=openssl`、把 `http.sslCAInfo` 指向由项目 CA 与 Windows 根证书合并出的 `work/.tools/github-ca-bundle.pem`；凭证仍交给 GCM，禁止用 `http.sslVerify=false` 绕过证书校验。
+- GitHub HTTPS 证书错误仍使用 Mingit 的 OpenSSL 后端和项目 CA PEM，禁止用 `http.sslVerify=false` 绕过校验。若 API 显示仓库 `push: true`、`gh auth status` 也正常，但 `git push` 返回 403，说明 Git 取了凭据管理器中的旧令牌；当前命令先清空 `credential.helper`，再只使用已登录 `gh.exe auth git-credential`，不要反复修改分支保护或重授权。
 - `PATH` 中没有 Node 时，先定位本机 Node 22 安装目录，再用绝对路径调用 `node.exe` 和 `npm-cli.js`；不要据此判断项目本身启动失败。
 
 ### 设置页入口结构
@@ -483,7 +483,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\provider-timeout
 - 选择器底部固定提供“管理 API 配置”；没有已保存档案时文案改为“去添加 API 配置”，进入同一个 API 子页面。
 - API 悬浮按钮必须挂在 `.phone-screen` 外的 `body` 根层，避免被手机屏幕或提示层的新堆叠上下文盖住；实际坐标仍按 `phone-screen` 边界和安全区计算。
 - 长按约 `360ms` 后才进入拖拽，松手位置按手机屏幕归一化保存；拖到四边时必须以按钮缩放后的完整外框限制在屏幕和安全区内，拖拽结束不能误触打开档案选择器。
-- 自定义图片只接受 HTTP、HTTPS 或站内相对地址，保持透明背景和原始比例；加载失败自动回退默认胶囊。图片 URL、缩放和位置只存 localStorage，不写入项目文件或 API Key。
+- 默认胶囊支持自定义六位十六进制颜色，初始为 `#101518`；选择后同时更新设置预览和全局按钮，刷新后保留，可一键恢复默认。颜色只存 localStorage，不写入项目文件、备份或 API Key。
+- API 悬浮按钮颜色只作用于默认胶囊；自定义图片只接受 HTTP、HTTPS 或站内相对地址，图片模式必须保持透明背景和原始比例，加载失败才回退默认胶囊。图片 URL、缩放、颜色和位置只存 localStorage，不写入项目文件或 API Key。
 
 ## 7. 文档维护方式
 

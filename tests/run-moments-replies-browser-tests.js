@@ -758,6 +758,22 @@ async function run() {
       labels: ["1 条回复", "1 人点赞"],
       hasInteractions: true,
     });
+    await waitForValue(
+      cdp,
+      `(() => {
+        const card = [...document.querySelectorAll(".moment-card")].find(
+          (entry) =>
+            entry.querySelector(".moment-content")?.textContent ===
+            "A Moment with a character comment."
+        );
+        const avatar = card?.querySelector(".moment-author-avatar");
+        return Boolean(
+          avatar?.classList.contains("has-image") &&
+          avatar.style.backgroundImage.includes("blob:")
+        );
+      })()`,
+      "legacy user avatar falls back to the active self profile",
+    );
 
     const momentActions = await cdp.evaluate(`
       (() => {

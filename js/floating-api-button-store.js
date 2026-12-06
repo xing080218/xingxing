@@ -5,7 +5,9 @@
     imageUrl: "pocket-lab-floating-api-image-url",
     scale: "pocket-lab-floating-api-scale",
     position: "pocket-lab-floating-api-position",
+    color: "pocket-lab-floating-api-color",
   });
+  const defaultColor = "#101518";
   const scaleBounds = Object.freeze({
     min: 0.6,
     max: 1.4,
@@ -18,6 +20,7 @@
     imageUrl: "",
     scale: 1,
     position: defaultPosition,
+    color: "",
   });
 
   function clamp(value, min, max) {
@@ -44,6 +47,11 @@
     const number = Number(value);
     if (!Number.isFinite(number)) return defaultSettings.scale;
     return clamp(number, scaleBounds.min, scaleBounds.max);
+  }
+
+  function normalizeColor(value) {
+    const color = String(value ?? "").trim().toUpperCase();
+    return /^#[0-9A-F]{6}$/.test(color) ? color : "";
   }
 
   function normalizePosition(value) {
@@ -123,12 +131,18 @@
     const urlResult = readText(resolved.storage, keys.imageUrl);
     const scaleResult = readText(resolved.storage, keys.scale);
     const positionResult = readText(resolved.storage, keys.position);
+    const colorResult = readText(resolved.storage, keys.color);
     return {
       imageUrl: normalizeImageUrl(urlResult.value),
       scale: normalizeScale(scaleResult.value),
       position: parsePosition(positionResult.value),
+      color: normalizeColor(colorResult.value),
       storageError:
-        urlResult.error || scaleResult.error || positionResult.error || null,
+        urlResult.error ||
+        scaleResult.error ||
+        positionResult.error ||
+        colorResult.error ||
+        null,
     };
   }
 
@@ -168,17 +182,25 @@
     );
   }
 
+  function saveColor(color, storage) {
+    const normalized = normalizeColor(color);
+    return writeRaw(storage, keys.color, normalized || null);
+  }
+
   window.PocketLabFloatingApiButtonStore = {
     keys,
+    defaultColor,
     scaleBounds,
     defaultSettings,
     normalizeImageUrl,
     isSupportedImageUrl,
     normalizeScale,
+    normalizeColor,
     normalizePosition,
     readSettings,
     saveImageUrl,
     saveScale,
     savePosition,
+    saveColor,
   };
 })();

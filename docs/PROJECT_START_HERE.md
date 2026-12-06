@@ -2,7 +2,7 @@
 
 > 这是项目唯一的长期规则与制作经验入口。开始工作前先读完本文，再读相关代码。
 >
-> 最后更新：2026-12-05
+> 最后更新：2026-12-06
 
 ## 1. 每次开工的执行顺序
 
@@ -221,8 +221,8 @@
 - `js/chat-stream-reveal.js`：把主聊流式 speech 按稳定节奏排入待显示气泡，标签内容不进入界面。
 - `js/chat-list-model.js`：人物列表的最新消息选择、单行预览、相对时间和按最近聊天排序。
 - `js/conversation-tabs.js`：对话 App 底部“对话 / 朋友圈”分组、键盘切换、标题与入口显隐。
-- `js/floating-api-button-store.js`：API 悬浮按钮的图片 URL、缩放和归一化位置校验及 localStorage 读写。
-- `js/floating-api-button.js`：全局 API 悬浮按钮、短按打开档案选择器、长按拖拽、图片加载回退、设置页实时预览和跨标签页同步。
+- `js/floating-api-button-store.js`：API 悬浮按钮的图片 URL、缩放、颜色和归一化位置校验及 localStorage 读写。
+- `js/floating-api-button.js`：全局 API 悬浮按钮、短按打开档案选择器、长按拖拽、颜色与图片实时预览、图片加载回退和跨标签页同步。
 - `js/floating-api-profile-picker.js`：读取已保存 API 档案、显示当前档案、切换生效、管理入口、空状态、焦点限制和关闭交互。
 - `js/moments-model-v6.js`：朋友圈文字、照片和角色评论回复校验，Unicode 字数、图片编号规范化、排序和 `moments.v1` 数据迁移。
 - `js/moments-store.js`：通过 IndexedDB `appData` 稳定编号串行读取、发布、回复保存、照片 Blob 写入和等待写入。
@@ -483,7 +483,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\provider-timeout
 - 选择器底部固定提供“管理 API 配置”；没有已保存档案时文案改为“去添加 API 配置”，进入同一个 API 子页面。
 - API 悬浮按钮必须挂在 `.phone-screen` 外的 `body` 根层，避免被手机屏幕或提示层的新堆叠上下文盖住；实际坐标仍按 `phone-screen` 边界和安全区计算。
 - 长按约 `360ms` 后才进入拖拽，松手位置按手机屏幕归一化保存；拖到四边时必须以按钮缩放后的完整外框限制在屏幕和安全区内，拖拽结束不能误触打开档案选择器。
-- 自定义图片只接受 HTTP、HTTPS 或站内相对地址，保持透明背景和原始比例；加载失败自动回退默认胶囊。图片 URL、缩放和位置只存 localStorage，不写入项目文件或 API Key。
+- 默认胶囊支持自定义六位十六进制颜色，初始为 `#101518`；选择后同时更新设置预览和全局按钮，刷新后保留，可一键恢复默认。颜色只存 localStorage，不写入项目文件、备份或 API Key。
+- API 悬浮按钮颜色只作用于默认胶囊；自定义图片只接受 HTTP、HTTPS 或站内相对地址，图片模式必须保持透明背景和原始比例，加载失败才回退默认胶囊。图片 URL、缩放、颜色和位置只存 localStorage，不写入项目文件或 API Key。
 
 ## 7. 文档维护方式
 

@@ -303,6 +303,10 @@ async function initializeApp() {
       onError: reportStorageError,
       onSaved: updateStorageUsage,
     });
+    await window.PocketLabChatFontLibrary?.init?.({
+      onError: reportStorageError,
+      onSaved: updateStorageUsage,
+    });
     window.PocketLabAppIconSettings.applyAll();
     window.PocketLabLockScreen.init({
       backgroundUrl: window.PocketLabBeautify.getBackgroundUrl("lock"),
@@ -1075,6 +1079,7 @@ function showView(viewName, options = {}) {
 
   if (viewName === "beautify" && window.PocketLabBeautify) {
     window.PocketLabBeautify.refresh();
+    window.PocketLabChatFontLibrary?.refresh?.();
     window.PocketLabAppIconSettings?.applyAll?.();
   }
 
@@ -2355,6 +2360,7 @@ async function importBackupFile(event) {
     await window.PocketLabMomentsApp.refresh();
     state.groupChats = await window.PocketLabStorage.listGroupChats();
     await window.PocketLabBeautify.reload();
+    await window.PocketLabChatFontLibrary?.reload?.();
     await window.PocketLabAppIconSettings.reload();
     renderChat();
     await updateStorageUsage();
@@ -2398,6 +2404,11 @@ async function waitForPendingLocalSaves() {
     typeof window.PocketLabAppIconSettings.flush === "function"
       ? window.PocketLabAppIconSettings.flush()
       : Promise.resolve();
+  const chatFontSave =
+    window.PocketLabChatFontLibrary &&
+    typeof window.PocketLabChatFontLibrary.waitForIdle === "function"
+      ? window.PocketLabChatFontLibrary.waitForIdle()
+      : Promise.resolve();
   await Promise.all([
     messageSaveChain,
     characterSaveChain,
@@ -2406,6 +2417,7 @@ async function waitForPendingLocalSaves() {
     momentsReactionWait,
     smsSave,
     appIconSave,
+    chatFontSave,
   ]);
 }
 

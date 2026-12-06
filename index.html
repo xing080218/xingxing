@@ -220,7 +220,7 @@
     <link rel="stylesheet" href="/world-book.css?v=20261202-04" />
     <link rel="stylesheet" href="/beautify.css?v=20261202-04" />
     <link rel="stylesheet" href="/app-icon-settings.css?v=20261205-03" />
-    <link rel="stylesheet" href="/chat-appearance.css?v=20261202-11" />
+    <link rel="stylesheet" href="/chat-appearance.css?v=20261206-04" />
     <link rel="stylesheet" href="/self-profile.css?v=20261202-04" />
     <link rel="stylesheet" href="/home-screen.css?v=20261129-04" />
     <link rel="stylesheet" href="/group-chat.css?v=20261202-04" />
@@ -2192,6 +2192,101 @@
                         </section>
                       </div>
 
+                      <section class="chat-font-library-card" aria-labelledby="chat-font-library-title">
+                        <div class="chat-font-library-heading">
+                          <div class="chat-font-library-heading-copy">
+                            <span class="chat-color-card-icon" aria-hidden="true">
+                              <span data-icon="type"></span>
+                            </span>
+                            <div>
+                              <h4 id="chat-font-library-title">聊天字体库</h4>
+                              <p>保存字体后可随时点击应用；只影响线上和线下聊天气泡。</p>
+                            </div>
+                          </div>
+                          <button
+                            class="chat-font-library-reset"
+                            id="font-library-reset"
+                            type="button"
+                            disabled
+                          >
+                            恢复默认
+                          </button>
+                        </div>
+
+                        <div class="chat-font-library-import">
+                          <label class="chat-font-library-label" for="font-library-url">
+                            字体链接
+                          </label>
+                          <div class="chat-font-url-row">
+                            <input
+                              class="chat-font-url-input"
+                              id="font-library-url"
+                              type="url"
+                              inputmode="url"
+                              autocomplete="url"
+                              spellcheck="false"
+                              placeholder="https://example.com/font.woff2"
+                              aria-label="字体文件链接"
+                            />
+                            <button
+                              class="chat-font-library-primary"
+                              id="font-library-import-url"
+                              type="button"
+                            >
+                              导入链接
+                            </button>
+                          </div>
+                        </div>
+
+                        <div class="chat-font-upload-row">
+                          <button
+                            class="chat-font-library-secondary"
+                            id="font-library-upload"
+                            type="button"
+                          >
+                            <span data-icon="upload"></span>
+                            上传字体文件
+                          </button>
+                          <input
+                            id="font-library-file"
+                            type="file"
+                            accept=".ttf,.woff2,font/ttf,font/woff2,application/font-woff2"
+                            hidden
+                          />
+                          <span class="chat-font-upload-hint">
+                            支持 .ttf / .woff2，单个文件最大 8 MB
+                          </span>
+                        </div>
+
+                        <div
+                          class="font-library-status"
+                          id="font-library-status"
+                          data-state="idle"
+                          role="status"
+                          aria-live="polite"
+                          aria-busy="false"
+                        >
+                          <span class="font-library-status-mark" aria-hidden="true"></span>
+                          <div>
+                            <strong id="font-library-status-title">使用默认聊天字体</strong>
+                            <p id="font-library-status-message">
+                              导入字体链接或上传本地字体后，可在这里点击应用。
+                            </p>
+                          </div>
+                        </div>
+
+                        <div class="font-library-list-heading">
+                          <h5>字体库</h5>
+                          <span>保存在当前浏览器</span>
+                        </div>
+                        <div
+                          class="font-library-list"
+                          id="font-library-list"
+                          role="list"
+                          aria-label="已保存的聊天字体"
+                        ></div>
+                      </section>
+
                       <p class="chat-color-tip">
                         点击圆形色盘选择颜色。预览和真实聊天气泡会立即变化，并自动保存在本机。
                       </p>
@@ -3312,6 +3407,8 @@
     <script src="/js/sms-renderer.js?v=20261128-02" defer></script>
     <script src="/js/sms-app.js?v=20261128-02" defer></script>
     <script src="/js/appearance-store.js?v=20261202-11" defer></script>
+    <script src="/js/chat-font-library-store.js?v=20261206-04" defer></script>
+    <script src="/js/chat-font-library.js?v=20261206-04" defer></script>
     <script src="/js/backup.js?v=20261128-02" defer></script>
     <script src="/bootstrap.js?v=20261202-11" defer></script>
     <script src="/js/lock-password-store.js?v=20261128-02" defer></script>

@@ -218,9 +218,9 @@
     </style>
     <link rel="stylesheet" href="/styles.css?v=20261204-02" />
     <link rel="stylesheet" href="/world-book.css?v=20261202-04" />
-    <link rel="stylesheet" href="/beautify.css?v=20261202-04" />
+    <link rel="stylesheet" href="/beautify.css?v=20261206-05" />
     <link rel="stylesheet" href="/app-icon-settings.css?v=20261205-03" />
-    <link rel="stylesheet" href="/chat-appearance.css?v=20261206-04" />
+    <link rel="stylesheet" href="/chat-appearance.css?v=20261206-05" />
     <link rel="stylesheet" href="/self-profile.css?v=20261202-04" />
     <link rel="stylesheet" href="/home-screen.css?v=20261129-04" />
     <link rel="stylesheet" href="/group-chat.css?v=20261202-04" />
@@ -1750,7 +1750,7 @@
                         </span>
                         <span class="settings-section-copy">
                           <span class="settings-section-title">整体手机</span>
-                          <span class="settings-section-subtitle">背景与字体</span>
+                          <span class="settings-section-subtitle">背景</span>
                         </span>
                         <span class="settings-section-chevron" aria-hidden="true">
                           <span data-icon="chevron-right"></span>
@@ -1811,45 +1811,21 @@
                         <p class="eyebrow">WHOLE PHONE</p>
                         <h2>整体手机</h2>
                       </div>
-                      <p>调整背景和文字大小，让整部小手机更像你的私人空间。</p>
+                      <p>管理主屏幕、锁屏和聊天背景，让整部小手机更像你的私人空间。</p>
                     </div>
 
-                    <nav class="beautify-phone-tabs" role="tablist" aria-label="整体手机设置">
-                      <button
-                        class="beautify-phone-tab is-active"
-                        type="button"
-                        role="tab"
-                        aria-selected="true"
-                        data-beautify-phone-tab="background"
-                      >
-                        <span data-icon="image-plus"></span>
-                        背景
-                      </button>
-                      <button
-                        class="beautify-phone-tab"
-                        type="button"
-                        role="tab"
-                        aria-selected="false"
-                        data-beautify-phone-tab="font"
-                      >
-                        <span data-icon="type"></span>
-                        字体
-                      </button>
-                    </nav>
-
-                    <div class="beautify-phone-panel" data-beautify-phone-panel="background">
-                      <div class="beautify-section-heading">
-                        <div>
-                          <h3>自定义背景</h3>
-                          <p>三处背景彼此独立。主屏幕也就是这里的全局背景。</p>
-                        </div>
-                        <span class="beautify-local-badge">
-                          <span data-icon="shield-check"></span>
-                          仅存本机
-                        </span>
+                    <div class="beautify-section-heading">
+                      <div>
+                        <h3>自定义背景</h3>
+                        <p>三处背景彼此独立。主屏幕也就是这里的全局背景。</p>
                       </div>
+                      <span class="beautify-local-badge">
+                        <span data-icon="shield-check"></span>
+                        仅存本机
+                      </span>
+                    </div>
 
-                      <div class="wallpaper-options">
+                    <div class="wallpaper-options">
                         <article class="wallpaper-option">
                           <div class="wallpaper-preview wallpaper-preview-home" id="beautify-home-preview">
                             <span>主屏幕</span>
@@ -1948,78 +1924,11 @@
                             </div>
                           </div>
                         </article>
-                      </div>
-
-                      <p class="beautify-tip">
-                        建议使用 JPG、PNG 或 WebP。图片会在本机压缩并保存，不会发给模型服务商。
-                      </p>
                     </div>
 
-                    <div class="beautify-phone-panel" data-beautify-phone-panel="font" hidden>
-                      <div class="beautify-section-heading">
-                        <div>
-                          <h3>字体大小</h3>
-                          <p>两条滑块分别控制全局文字和聊天气泡，预览会同步变化。</p>
-                        </div>
-                      </div>
-
-                      <section class="font-control">
-                        <div class="font-control-heading">
-                          <div>
-                            <p class="eyebrow">GLOBAL TYPE</p>
-                            <h4>全局字体大小</h4>
-                          </div>
-                          <output id="beautify-global-size-value" for="beautify-global-size">14px</output>
-                        </div>
-                        <div class="font-preview font-preview-global" id="beautify-global-preview">
-                          濴星语会跟随你的设置改变界面文字大小。
-                        </div>
-                        <input
-                          class="font-range"
-                          id="beautify-global-size"
-                          type="range"
-                          min="12"
-                          max="20"
-                          step="1"
-                          value="14"
-                          aria-label="全局字体大小"
-                        />
-                        <div class="font-range-scale" aria-hidden="true">
-                          <span>12px</span>
-                          <span>20px</span>
-                        </div>
-                      </section>
-
-                      <section class="font-control">
-                        <div class="font-control-heading">
-                          <div>
-                            <p class="eyebrow">CHAT BUBBLE</p>
-                            <h4>聊天气泡字体大小</h4>
-                          </div>
-                          <output id="beautify-chat-size-value" for="beautify-chat-size">14px</output>
-                        </div>
-                        <div class="font-preview font-preview-chat">
-                          <div class="font-chat-sample">
-                            <span class="font-chat-avatar">雾</span>
-                            <p id="beautify-chat-preview">今晚也可以慢慢聊，我会认真听。</p>
-                          </div>
-                        </div>
-                        <input
-                          class="font-range"
-                          id="beautify-chat-size"
-                          type="range"
-                          min="11"
-                          max="24"
-                          step="1"
-                          value="14"
-                          aria-label="聊天气泡字体大小"
-                        />
-                        <div class="font-range-scale" aria-hidden="true">
-                          <span>11px</span>
-                          <span>24px</span>
-                        </div>
-                      </section>
-                    </div>
+                    <p class="beautify-tip">
+                      建议使用 JPG、PNG 或 WebP。图片会在本机压缩并保存，不会发给模型服务商。
+                    </p>
 
                   </section>
 
@@ -2072,9 +1981,9 @@
                       <div class="beautify-panel-heading">
                         <div>
                           <p class="eyebrow">CHAT APPEARANCE</p>
-                          <h2>聊天气泡颜色</h2>
+                          <h2>聊天外观</h2>
                         </div>
-                        <p>分别设置你与角色发送的气泡背景和文字颜色，线上与线下聊天同步生效。</p>
+                        <p>统一设置气泡颜色、文字大小和字体，线上与线下聊天同步生效。</p>
                       </div>
 
                       <div class="chat-color-preview" aria-label="聊天气泡颜色实时预览">
@@ -2191,6 +2100,78 @@
                           </div>
                         </section>
                       </div>
+
+                      <section
+                        class="chat-font-size-card"
+                        aria-labelledby="chat-font-size-title"
+                      >
+                        <div class="chat-font-size-heading">
+                          <span class="chat-color-card-icon" aria-hidden="true">
+                            <span data-icon="type"></span>
+                          </span>
+                          <div>
+                            <h4 id="chat-font-size-title">字体大小</h4>
+                            <p>两条滑块分别控制全局文字和聊天气泡，预览会同步变化。</p>
+                          </div>
+                        </div>
+
+                        <section class="font-control">
+                          <div class="font-control-heading">
+                            <div>
+                              <p class="eyebrow">GLOBAL TYPE</p>
+                              <h4>全局字体大小</h4>
+                            </div>
+                            <output id="beautify-global-size-value" for="beautify-global-size">14px</output>
+                          </div>
+                          <div class="font-preview font-preview-global" id="beautify-global-preview">
+                            濴星语会跟随你的设置改变界面文字大小。
+                          </div>
+                          <input
+                            class="font-range"
+                            id="beautify-global-size"
+                            type="range"
+                            min="12"
+                            max="20"
+                            step="1"
+                            value="14"
+                            aria-label="全局字体大小"
+                          />
+                          <div class="font-range-scale" aria-hidden="true">
+                            <span>12px</span>
+                            <span>20px</span>
+                          </div>
+                        </section>
+
+                        <section class="font-control">
+                          <div class="font-control-heading">
+                            <div>
+                              <p class="eyebrow">CHAT BUBBLE</p>
+                              <h4>聊天气泡字体大小</h4>
+                            </div>
+                            <output id="beautify-chat-size-value" for="beautify-chat-size">14px</output>
+                          </div>
+                          <div class="font-preview font-preview-chat">
+                            <div class="font-chat-sample">
+                              <span class="font-chat-avatar">雾</span>
+                              <p id="beautify-chat-preview">今晚也可以慢慢聊，我会认真听。</p>
+                            </div>
+                          </div>
+                          <input
+                            class="font-range"
+                            id="beautify-chat-size"
+                            type="range"
+                            min="11"
+                            max="24"
+                            step="1"
+                            value="14"
+                            aria-label="聊天气泡字体大小"
+                          />
+                          <div class="font-range-scale" aria-hidden="true">
+                            <span>11px</span>
+                            <span>24px</span>
+                          </div>
+                        </section>
+                      </section>
 
                       <section class="chat-font-library-card" aria-labelledby="chat-font-library-title">
                         <div class="chat-font-library-heading">
@@ -3413,7 +3394,7 @@
     <script src="/bootstrap.js?v=20261202-11" defer></script>
     <script src="/js/lock-password-store.js?v=20261128-02" defer></script>
     <script src="/js/lock-screen.js?v=20261128-02" defer></script>
-    <script src="/js/beautify.js?v=20261202-11" defer></script>
+    <script src="/js/beautify.js?v=20261206-05" defer></script>
     <script src="/js/chat-turn-model.js?v=20261128-02" defer></script>
     <script src="/js/chat-summary-mode.js?v=20261128-02" defer></script>
     <script src="/js/chat-mode-model.js?v=20261202-02" defer></script>

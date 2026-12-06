@@ -66,6 +66,7 @@ function runTests() {
     imageUrl: "pocket-lab-floating-api-image-url",
     scale: "pocket-lab-floating-api-scale",
     position: "pocket-lab-floating-api-position",
+    color: "pocket-lab-floating-api-color",
   };
 
   // Missing storage values restore the documented defaults.
@@ -77,7 +78,23 @@ function runTests() {
     assert.equal(settings.imageUrl, "");
     assert.equal(settings.scale, 1);
     assert.deepEqual(plain(settings.position), { x: 0.92, y: 0.82 });
+    assert.equal(settings.color, "");
+    assert.equal(store.defaultColor, "#101518");
     assert.equal(settings.storageError, null);
+  }
+
+  // Colors accept only six-digit hex values and normalize to uppercase.
+  {
+    const store = loadStore(createStorage());
+
+    assert.equal(store.normalizeColor("#8ab4c7"), "#8AB4C7");
+    assert.equal(store.normalizeColor("  #ABCDEF  "), "#ABCDEF");
+    assert.equal(store.normalizeColor("#fff"), "");
+    assert.equal(store.normalizeColor("8AB4C7"), "");
+    assert.equal(store.normalizeColor("#GGGGGG"), "");
+    assert.equal(store.normalizeColor(""), "");
+    assert.equal(store.normalizeColor(null), "");
+    assert.equal(store.normalizeColor(undefined), "");
   }
 
   // Scale values are clamped and invalid values fall back to 100%.
@@ -155,6 +172,7 @@ function runTests() {
     );
     assert.equal(store.saveScale(1.25, storage), null);
     assert.equal(store.savePosition({ x: 0.15, y: 0.7 }, storage), null);
+    assert.equal(store.saveColor("#8ab4c7", storage), null);
 
     const restored = store.readSettings(storage);
     assert.equal(
@@ -163,6 +181,7 @@ function runTests() {
     );
     assert.equal(restored.scale, 1.25);
     assert.deepEqual(plain(restored.position), { x: 0.15, y: 0.7 });
+    assert.equal(restored.color, "#8AB4C7");
     assert.equal(restored.storageError, null);
   }
 
@@ -180,16 +199,30 @@ function runTests() {
     assert.equal(storage.snapshot()[keys.imageUrl], undefined);
   }
 
+  // Clearing the color removes the storage entry and restores the default.
+  {
+    const storage = createStorage();
+    const store = loadStore(storage);
+
+    assert.equal(store.saveColor("#8AB4C7", storage), null);
+    assert.equal(storage.snapshot()[keys.color], "#8AB4C7");
+    assert.equal(store.saveColor("", storage), null);
+    assert.equal(storage.snapshot()[keys.color], undefined);
+    assert.equal(store.readSettings(storage).color, "");
+  }
+
   // Corrupt persisted values do not prevent the button from rendering.
   {
     const storage = createStorage({
       [keys.scale]: "NaN",
       [keys.position]: "{broken-json",
+      [keys.color]: "not-a-color",
     });
     const settings = loadStore(storage).readSettings(storage);
 
     assert.equal(settings.scale, 1);
     assert.deepEqual(plain(settings.position), { x: 0.92, y: 0.82 });
+    assert.equal(settings.color, "");
     assert.equal(settings.storageError, null);
   }
 
@@ -206,6 +239,19 @@ function runTests() {
     assert.equal(settings.imageUrl, "");
   }
 
+  // Color read failures are surfaced without preventing the default color.
+  {
+    const storage = createStorage({
+      [keys.color]: "#8AB4C7",
+    });
+    const store = loadStore(storage);
+    storage.failNextRead(keys.color);
+
+    const settings = store.readSettings(storage);
+    assert.ok(settings.storageError instanceof Error);
+    assert.equal(settings.color, "");
+  }
+
   // Write failures return an error instead of silently pretending to save.
   {
     const storage = createStorage();
@@ -213,6 +259,16 @@ function runTests() {
     storage.failNextWrite(keys.scale);
 
     const error = store.saveScale(1.2, storage);
+    assert.ok(error instanceof Error);
+  }
+
+  // Color write failures must be reported to the settings UI.
+  {
+    const storage = createStorage();
+    const store = loadStore(storage);
+    storage.failNextWrite(keys.color);
+
+    const error = store.saveColor("#8AB4C7", storage);
     assert.ok(error instanceof Error);
   }
 

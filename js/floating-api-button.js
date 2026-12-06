@@ -17,6 +17,7 @@
     positionFrame: null,
     urlSaveTimer: null,
     scaleSaveTimer: null,
+    colorSaveTimer: null,
     lockObserver: null,
     resizeObserver: null,
     imageVersions: {
@@ -226,6 +227,22 @@
     schedulePositionRender();
   }
 
+  function setColor(color) {
+    const store = window.PocketLabFloatingApiButtonStore;
+    const normalized = store.normalizeColor(color);
+    const effectiveColor = normalized || store.defaultColor;
+    state.settings.color = normalized;
+    [state.elements.button, state.elements.preview].forEach((button) => {
+      button.style.setProperty(
+        "--floating-api-custom-color",
+        effectiveColor,
+      );
+    });
+    state.elements.color.value = effectiveColor;
+    state.elements.colorValue.textContent = effectiveColor;
+    state.elements.colorReset.disabled = !normalized;
+  }
+
   function resetButtonImage(scope) {
     const button =
       scope === "preview"
@@ -355,6 +372,27 @@
   function scheduleScaleSave() {
     clearTimer(state.scaleSaveTimer);
     state.scaleSaveTimer = window.setTimeout(saveScale, 120);
+  }
+
+  function saveColor() {
+    clearTimer(state.colorSaveTimer);
+    state.colorSaveTimer = null;
+    const error = window.PocketLabFloatingApiButtonStore.saveColor(
+      state.settings.color,
+    );
+    if (error) {
+      reportStorageError(error, "保存悬浮按钮颜色");
+      return;
+    }
+    setStorageFeedback(
+      "悬浮按钮设置已保存在当前浏览器。",
+      "success",
+    );
+  }
+
+  function scheduleColorSave() {
+    clearTimer(state.colorSaveTimer);
+    state.colorSaveTimer = window.setTimeout(saveColor, 120);
   }
 
   function savePosition() {
@@ -532,9 +570,21 @@
     scheduleScaleSave();
   }
 
+  function handleColorInput(event) {
+    setColor(event.target.value);
+    scheduleColorSave();
+  }
+
+  function resetColor() {
+    setColor("");
+    saveColor();
+    setStorageFeedback("已恢复默认悬浮按钮颜色。", "success");
+  }
+
   function restoreControls(settings) {
     state.elements.imageUrl.value = settings.imageUrl;
     setScale(settings.scale);
+    setColor(settings.color);
   }
 
   function handleStorageEvent(event) {
@@ -552,6 +602,7 @@
       imageUrl: restored.imageUrl,
       scale: restored.scale,
       position: restored.position,
+      color: restored.color,
     };
     restoreControls(state.settings);
     renderImages();
@@ -584,6 +635,9 @@
     state.elements.imageUrl.addEventListener("blur", saveImageUrl);
     state.elements.scale.addEventListener("input", handleScaleInput);
     state.elements.scale.addEventListener("change", saveScale);
+    state.elements.color.addEventListener("input", handleColorInput);
+    state.elements.color.addEventListener("change", saveColor);
+    state.elements.colorReset.addEventListener("click", resetColor);
     window.addEventListener("storage", handleStorageEvent);
     window.addEventListener(PROFILE_CHANGED_EVENT, renderProfileName);
     window.addEventListener("pageshow", renderProfileName);
@@ -595,6 +649,7 @@
     window.addEventListener("pagehide", () => {
       if (state.urlSaveTimer) saveImageUrl();
       if (state.scaleSaveTimer) saveScale();
+      if (state.colorSaveTimer) saveColor();
     });
   }
 
@@ -608,6 +663,9 @@
       imageUrl: requiredElement("floating-api-image-url"),
       scale: requiredElement("floating-api-scale"),
       scaleValue: requiredElement("floating-api-scale-value"),
+      color: requiredElement("floating-api-color"),
+      colorValue: requiredElement("floating-api-color-value"),
+      colorReset: requiredElement("floating-api-color-reset"),
       preview: requiredElement("floating-api-preview-button"),
       previewFeedback: requiredElement("floating-api-preview-feedback"),
       storageFeedback: requiredElement("floating-api-storage-feedback"),
@@ -622,6 +680,7 @@
       imageUrl: restored.imageUrl,
       scale: restored.scale,
       position: restored.position,
+      color: restored.color,
     };
     restoreControls(state.settings);
     bindEvents();

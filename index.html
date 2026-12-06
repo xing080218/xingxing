@@ -231,7 +231,7 @@
     <link rel="stylesheet" href="/liquid-glass.css?v=20261128-02" />
     <link rel="stylesheet" href="/memory.css?v=20261202-12" />
     <link rel="stylesheet" href="/favorites.css?v=20261206-01" />
-    <link rel="stylesheet" href="/floating-api-button.css?v=20261205-06" />
+    <link rel="stylesheet" href="/floating-api-button.css?v=20261206-03" />
     <link rel="stylesheet" href="/floating-api-profile-picker.css?v=20261205-02" />
   </head>
   <body>
@@ -961,9 +961,46 @@
                               spellcheck="false"
                             />
                             <span class="field-help">
-                              支持 PNG、JPG、WebP、GIF 直链；留空时显示默认黑色 API 胶囊，图片加载失败也会自动回退。
+                              支持 PNG、JPG、WebP、GIF 直链；留空时显示可自定义颜色的 API 胶囊，图片加载失败也会自动回退。
                             </span>
                           </label>
+
+                          <div class="field floating-api-color-field">
+                            <label class="field-label" for="floating-api-color">
+                              <span data-icon="palette"></span>
+                              按钮颜色
+                            </label>
+                            <div class="floating-api-color-control">
+                              <label
+                                class="floating-api-color-picker"
+                                for="floating-api-color"
+                              >
+                                <input
+                                  class="floating-api-color-input"
+                                  id="floating-api-color"
+                                  type="color"
+                                  value="#101518"
+                                  aria-label="API 悬浮按钮默认胶囊颜色"
+                                />
+                                <output
+                                  class="floating-api-color-value"
+                                  id="floating-api-color-value"
+                                  for="floating-api-color"
+                                >#101518</output>
+                              </label>
+                              <button
+                                class="floating-api-color-reset"
+                                id="floating-api-color-reset"
+                                type="button"
+                                disabled
+                              >
+                                恢复默认
+                              </button>
+                            </div>
+                            <span class="field-help">
+                              点选颜色后立即更新预览和全屏悬浮按钮；自定义图片模式继续保留透明图片。
+                            </span>
+                          </div>
 
                           <label class="field floating-api-scale-field">
                             <span class="field-label">
@@ -1036,7 +1073,7 @@
                             role="status"
                             aria-live="polite"
                           >
-                            URL、大小和拖动位置只保存在当前浏览器。
+                            颜色、URL、大小和拖动位置只保存在当前浏览器。
                           </p>
                         </section>
                       </div>
@@ -3310,8 +3347,8 @@
     <link rel="stylesheet" href="/chat-history-search.css?v=20261201-07" />
     <link rel="stylesheet" href="/chat-message-actions.css?v=20261206-01" />
     <script src="/js/chat-message-actions.js?v=20261206-01" defer></script>
-    <script src="/js/floating-api-button-store.js?v=20261205-01" defer></script>
-    <script src="/js/floating-api-button.js?v=20261205-03" defer></script>
+    <script src="/js/floating-api-button-store.js?v=20261206-03" defer></script>
+    <script src="/js/floating-api-button.js?v=20261206-03" defer></script>
     <script src="/app.js?v=20261206-01" defer></script>
     <noscript>
       <div class="bootstrap-status bootstrap-status-error">

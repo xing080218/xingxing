@@ -593,6 +593,104 @@ async function run() {
       assert.equal(style.appearance, "none");
     });
 
+    const movedFontLayout = await cdp.evaluate(`
+      (() => {
+        const phonePage = document.querySelector('[data-beautify-page="phone"]');
+        const chatPage = document.querySelector('[data-beautify-page="chat-style"]');
+        const ranges = [
+          ...chatPage.querySelectorAll(".font-range")
+        ];
+        const globalRange = document.getElementById("beautify-global-size");
+        const chatRange = document.getElementById("beautify-chat-size");
+        return {
+          phoneRangeCount: phonePage.querySelectorAll(".font-range").length,
+          phoneTabCount: phonePage.querySelectorAll(".beautify-phone-tabs").length,
+          phonePanelCount: phonePage.querySelectorAll(
+            "[data-beautify-phone-panel]"
+          ).length,
+          chatRangeIds: ranges.map((range) => range.id),
+          hasGlobalPreview: Boolean(
+            chatPage.querySelector("#beautify-global-preview")
+          ),
+          hasChatPreview: Boolean(
+            chatPage.querySelector("#beautify-chat-preview")
+          ),
+          globalMin: globalRange.min,
+          globalMax: globalRange.max,
+          chatMin: chatRange.min,
+          chatMax: chatRange.max
+        };
+      })()
+    `);
+    assert.equal(movedFontLayout.phoneRangeCount, 0);
+    assert.equal(movedFontLayout.phoneTabCount, 0);
+    assert.equal(movedFontLayout.phonePanelCount, 0);
+    assert.deepEqual(movedFontLayout.chatRangeIds, [
+      "beautify-global-size",
+      "beautify-chat-size",
+    ]);
+    assert.equal(movedFontLayout.hasGlobalPreview, true);
+    assert.equal(movedFontLayout.hasChatPreview, true);
+    assert.deepEqual(
+      [
+        movedFontLayout.globalMin,
+        movedFontLayout.globalMax,
+        movedFontLayout.chatMin,
+        movedFontLayout.chatMax,
+      ],
+      ["12", "20", "11", "24"],
+    );
+
+    const movedFontSave = await cdp.evaluate(`
+      (async () => {
+        const globalRange = document.getElementById("beautify-global-size");
+        const chatRange = document.getElementById("beautify-chat-size");
+        globalRange.value = "18";
+        globalRange.dispatchEvent(new Event("input", { bubbles: true }));
+        chatRange.value = "22";
+        chatRange.dispatchEvent(new Event("input", { bubbles: true }));
+        await window.PocketLabBeautify.flush();
+        const saved = await window.PocketLabAppearance.load();
+        const rootStyle = getComputedStyle(document.documentElement);
+        return {
+          globalValue: globalRange.value,
+          chatValue: chatRange.value,
+          globalOutput: document.getElementById(
+            "beautify-global-size-value"
+          ).textContent,
+          chatOutput: document.getElementById(
+            "beautify-chat-size-value"
+          ).textContent,
+          globalPreviewSize: getComputedStyle(
+            document.getElementById("beautify-global-preview")
+          ).fontSize,
+          chatPreviewSize: getComputedStyle(
+            document.getElementById("beautify-chat-preview")
+          ).fontSize,
+          rootGlobalSize: rootStyle
+            .getPropertyValue("--global-font-size")
+            .trim(),
+          rootChatSize: rootStyle
+            .getPropertyValue("--chat-bubble-font-size")
+            .trim(),
+          savedGlobalSize: saved.globalFontSize,
+          savedChatSize: saved.chatBubbleFontSize
+        };
+      })()
+    `);
+    assert.deepEqual(movedFontSave, {
+      globalValue: "18",
+      chatValue: "22",
+      globalOutput: "18px",
+      chatOutput: "22px",
+      globalPreviewSize: "18px",
+      chatPreviewSize: "22px",
+      rootGlobalSize: "18px",
+      rootChatSize: "22px",
+      savedGlobalSize: 18,
+      savedChatSize: 22,
+    });
+
     const saveResult = await cdp.evaluate(`
       (async () => {
         const colors = ${JSON.stringify(TEST_COLORS)};
@@ -824,6 +922,8 @@ async function run() {
     `);
     assert.deepEqual(persisted.inputValues, Object.values(TEST_COLORS));
     assert.deepEqual(persisted.saved.chatColors, TEST_COLORS);
+    assert.equal(persisted.saved.globalFontSize, 18);
+    assert.equal(persisted.saved.chatBubbleFontSize, 22);
 
     if (cdp.errors.length) {
       throw new Error(`浏览器出现错误：${cdp.errors.join(" | ")}`);
@@ -831,8 +931,9 @@ async function run() {
 
     console.log(
       [
-        "Chat color browser regression passed: four round palettes, live preview,",
-        "online/offline bubbles, SMS isolation, persistence, mobile and desktop.",
+        "Chat appearance browser regression passed: relocated font controls,",
+        "font preview and persistence, four round palettes, live preview,",
+        "online/offline bubbles, SMS isolation, and responsive layout.",
         `Mobile screenshot: ${mobileScreenshot}`,
         `Desktop screenshot: ${desktopScreenshot}`,
       ].join(" "),

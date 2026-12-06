@@ -482,20 +482,6 @@
         showPage(button.dataset.beautifyMain);
       });
     });
-
-    document.querySelectorAll("[data-beautify-phone-tab]").forEach((button) => {
-      button.addEventListener("click", () => {
-        const panel = button.dataset.beautifyPhoneTab;
-        document.querySelectorAll("[data-beautify-phone-tab]").forEach((item) => {
-          const selected = item === button;
-          item.classList.toggle("is-active", selected);
-          item.setAttribute("aria-selected", String(selected));
-        });
-        document.querySelectorAll("[data-beautify-phone-panel]").forEach((item) => {
-          item.hidden = item.dataset.beautifyPhonePanel !== panel;
-        });
-      });
-    });
   }
 
   function bindEvents() {

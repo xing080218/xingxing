@@ -73,6 +73,14 @@ function runTests() {
     id: "moment-2",
     now: 2000,
   });
+  const avatarMoment = model.createMoment("带本人头像的照片动态", {
+    id: "moment-avatar",
+    imageIds: ["avatar-photo"],
+    authorAvatarId: " avatar-self ",
+    now: 2200,
+  });
+  assert.equal(avatarMoment.authorAvatarId, "avatar-self");
+  assert.deepEqual(avatarMoment.imageIds, ["avatar-photo"]);
   let data = model.addMoment({ moments: [] }, first);
   data = model.addMoment(data, second);
   assert.deepEqual(
@@ -158,6 +166,11 @@ function runTests() {
   assert.equal(
     normalized.moments.find((moment) => moment.id === "one").authorName,
     "我",
+  );
+  assert.equal(
+    normalized.moments.find((moment) => moment.id === "one").authorAvatarId,
+    "",
+    "Legacy user Moments without an avatar must remain compatible.",
   );
   assert.equal(
     normalized.moments.find((moment) => moment.id === "one")

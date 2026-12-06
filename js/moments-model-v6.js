@@ -357,10 +357,7 @@
         source.authorName,
         authorType === AUTHOR_TYPE.CHARACTER ? "角色" : "我",
       ),
-      authorAvatarId:
-        authorType === AUTHOR_TYPE.CHARACTER
-          ? normalizeStableId(source.authorAvatarId)
-          : "",
+      authorAvatarId: normalizeStableId(source.authorAvatarId),
       content: normalizeContent(source.content),
       imageIds: normalizeImageIds(source.imageIds),
       visibleCharacterIds: normalizeVisibleCharacterIds(
@@ -515,7 +512,7 @@
       authorType: AUTHOR_TYPE.USER,
       authorId: "",
       authorName: "我",
-      authorAvatarId: "",
+      authorAvatarId: normalizeStableId(options.authorAvatarId),
       content: validation.content,
       imageIds: validation.imageIds,
       visibleCharacterIds: normalizeVisibleCharacterIds(

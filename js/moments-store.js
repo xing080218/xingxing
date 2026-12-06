@@ -82,9 +82,12 @@
     content,
     photosValue = [],
     visibleCharacterIds = null,
+    options = {},
   ) {
     return enqueue(async () => {
       const photos = normalizePhotos(photosValue);
+      const publishOptions =
+        options && typeof options === "object" ? options : {};
       const validation = model.validateMoment(
         content,
         photos.map((photo) => photo.id),
@@ -112,6 +115,7 @@
         const moment = model.createMoment(validation.content, {
           imageIds: validation.imageIds,
           visibleCharacterIds,
+          authorAvatarId: publishOptions.authorAvatarId,
           now,
         });
         const nextData = model.addMoment(data, moment);

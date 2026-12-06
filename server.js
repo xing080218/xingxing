@@ -124,6 +124,10 @@ function contentType(filePath) {
       return "text/html; charset=utf-8";
     case ".css":
       return "text/css; charset=utf-8";
+    case ".ttf":
+      return "font/ttf";
+    case ".woff2":
+      return "font/woff2";
     case ".js":
       return "text/javascript; charset=utf-8";
     case ".json":
@@ -148,7 +152,7 @@ function securityHeaders() {
   return {
     "Cache-Control": "no-store",
     "Content-Security-Policy":
-      "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+      "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: blob:; font-src 'self' data: blob: https: http:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",

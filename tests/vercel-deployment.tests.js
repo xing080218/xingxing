@@ -10,6 +10,11 @@ const config = JSON.parse(
   fs.readFileSync(path.join(root, "vercel.json"), "utf8"),
 );
 const notFound = require("../api/not-found");
+const htmlHeaders =
+  config.headers.find((entry) => entry.source === "/(.*).html")?.headers || [];
+const contentSecurityPolicy = htmlHeaders.find(
+  (header) => header.key === "Content-Security-Policy",
+)?.value;
 
 assert.doesNotMatch(
   ignoreText,
@@ -62,6 +67,11 @@ assert.ok(
         redirect.permanent === false,
     ),
   "Prompt files must redirect before static-file serving to the explicit 404 function.",
+);
+assert.match(
+  String(contentSecurityPolicy || ""),
+  /font-src 'self' data: blob: https: http:/,
+  "The deployed CSP must permit saved Base64 fonts and user-provided HTTP(S) font links.",
 );
 
 const headers = new Map();

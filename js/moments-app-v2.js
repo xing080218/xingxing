@@ -351,11 +351,7 @@
       typeof post.authorName === "string" && post.authorName.trim()
         ? post.authorName.trim()
         : "我";
-    const authorAvatarId =
-      post.authorType ===
-      root.PocketLabMomentsModel.AUTHOR_TYPE.CHARACTER
-        ? String(post.authorAvatarId || "").trim()
-        : "";
+    const authorAvatarId = resolvePostAvatarId(post);
     const avatarResource = authorAvatarId
       ? state.avatarResources.get(authorAvatarId)
       : null;
@@ -765,16 +761,25 @@
   function collectActiveAvatarIds() {
     const active = new Set();
     state.posts.forEach((post) => {
-      if (
-        post.authorType !==
-        root.PocketLabMomentsModel.AUTHOR_TYPE.CHARACTER
-      ) {
-        return;
-      }
-      const avatarId = String(post.authorAvatarId || "").trim();
+      const avatarId = resolvePostAvatarId(post);
       if (avatarId) active.add(avatarId);
     });
     return [...active];
+  }
+
+  function resolvePostAvatarId(post) {
+    const storedAvatarId = String(post?.authorAvatarId || "").trim();
+    if (storedAvatarId) return storedAvatarId;
+    if (
+      post?.authorType !== root.PocketLabMomentsModel.AUTHOR_TYPE.USER
+    ) {
+      return "";
+    }
+    const activeProfile =
+      root.PocketLabSelfProfileApp?.getActiveProfile?.() || null;
+    return typeof activeProfile?.avatarId === "string"
+      ? activeProfile.avatarId.trim()
+      : "";
   }
 
   function prunePhotoResources(activeImageIds) {
@@ -1225,10 +1230,17 @@
           state.audienceSelectedIds.has(character.id),
         )
         .map((character) => character.id);
+      const activeProfile =
+        root.PocketLabSelfProfileApp?.getActiveProfile?.() || null;
+      const authorAvatarId =
+        typeof activeProfile?.avatarId === "string"
+          ? activeProfile.avatarId.trim()
+          : "";
       const result = await root.PocketLabMomentsStore.publish(
         validation.content,
         photos,
         visibleCharacterIds,
+        { authorAvatarId },
       );
       state.posts = result.data.moments;
       renderPosts();

@@ -28,6 +28,10 @@ const VISIBLE_AUDIENCE_CHARACTER_ID = "audience-visible-character";
 const HIDDEN_AUDIENCE_CHARACTER_ID = "audience-hidden-character";
 const AUDIENCE_MOMENT = "A Moment visible to one selected role";
 const PRIVATE_AUDIENCE_MOMENT = "A Moment visible only to me";
+const SELF_PROFILE_ID = "browser-self-profile";
+const SELF_AVATAR_ID = "browser-self-avatar";
+const SELF_AVATAR_PNG_BASE64 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 
 const sleep = (milliseconds) =>
   new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -664,6 +668,30 @@ async function run() {
           maxConsecutiveMessages: 1,
           isBlocked: false
         });
+        const avatarBytes = Uint8Array.from(
+          atob(${JSON.stringify(SELF_AVATAR_PNG_BASE64)}),
+          (character) => character.charCodeAt(0)
+        );
+        await window.PocketLabStorage.saveImage(
+          new Blob([avatarBytes], { type: "image/png" }),
+          {
+            id: ${JSON.stringify(SELF_AVATAR_ID)},
+            mimeType: "image/png",
+            createdAt: 900,
+            updatedAt: 900
+          }
+        );
+        await window.PocketLabStorage.saveAppData("self-profiles.v1", {
+          profiles: [{
+            id: ${JSON.stringify(SELF_PROFILE_ID)},
+            avatarId: ${JSON.stringify(SELF_AVATAR_ID)},
+            name: "Avatar Test User",
+            persona: "Browser regression self profile.",
+            createdAt: 900,
+            updatedAt: 900
+          }],
+          activeProfileId: ${JSON.stringify(SELF_PROFILE_ID)}
+        });
         await window.PocketLabStorage.saveAppData("moments.v1", {
           version: 5,
           moments: [{
@@ -701,6 +729,11 @@ async function run() {
       "reload initialization",
       30000,
     );
+    await waitForValue(
+      cdp,
+      `window.PocketLabSelfProfileApp?.getActiveProfile?.()?.avatarId === ${JSON.stringify(SELF_AVATAR_ID)}`,
+      "self profile avatar",
+    );
     await unlockApp(cdp);
     await openMoments(cdp);
 
@@ -725,6 +758,22 @@ async function run() {
       labels: ["1 条回复", "1 人点赞"],
       hasInteractions: true,
     });
+    await waitForValue(
+      cdp,
+      `(() => {
+        const card = [...document.querySelectorAll(".moment-card")].find(
+          (entry) =>
+            entry.querySelector(".moment-content")?.textContent ===
+            "A Moment with a character comment."
+        );
+        const avatar = card?.querySelector(".moment-author-avatar");
+        return Boolean(
+          avatar?.classList.contains("has-image") &&
+          avatar.style.backgroundImage.includes("blob:")
+        );
+      })()`,
+      "legacy user avatar falls back to the active self profile",
+    );
 
     const momentActions = await cdp.evaluate(`
       (() => {
@@ -1423,14 +1472,32 @@ async function run() {
         );
         return {
           visibleCharacterIds: moment?.visibleCharacterIds,
-          interactionCount: moment?.interactions?.length ?? -1
+          interactionCount: moment?.interactions?.length ?? -1,
+          authorAvatarId: moment?.authorAvatarId
         };
       })()
     `);
     assert.deepEqual(privatePersisted, {
       visibleCharacterIds: [],
       interactionCount: 0,
+      authorAvatarId: SELF_AVATAR_ID,
     });
+    await waitForValue(
+      cdp,
+      `(() => {
+        const card = [...document.querySelectorAll(".moment-card")].find(
+          (entry) =>
+            entry.querySelector(".moment-content")?.textContent ===
+            ${JSON.stringify(PRIVATE_AUDIENCE_MOMENT)}
+        );
+        const avatar = card?.querySelector(".moment-author-avatar");
+        return Boolean(
+          avatar?.classList.contains("has-image") &&
+          avatar.style.backgroundImage.includes("blob:")
+        );
+      })()`,
+      "published user avatar",
+    );
     await sleep(700);
     assert.equal(
       await cdp.evaluate(`globalThis.__momentsChatRequestCount`),
@@ -1477,7 +1544,8 @@ async function run() {
               (interaction) => interaction.characterId
             ),
           privateAudience: privateMoment?.visibleCharacterIds,
-          privateInteractions: privateMoment?.interactions?.length ?? -1
+          privateInteractions: privateMoment?.interactions?.length ?? -1,
+          privateAvatarId: privateMoment?.authorAvatarId
         };
       })()
     `);
@@ -1486,7 +1554,24 @@ async function run() {
       selectedInteractions: [VISIBLE_AUDIENCE_CHARACTER_ID],
       privateAudience: [],
       privateInteractions: 0,
+      privateAvatarId: SELF_AVATAR_ID,
     });
+    await waitForValue(
+      cdp,
+      `(() => {
+        const card = [...document.querySelectorAll(".moment-card")].find(
+          (entry) =>
+            entry.querySelector(".moment-content")?.textContent ===
+            ${JSON.stringify(PRIVATE_AUDIENCE_MOMENT)}
+        );
+        const avatar = card?.querySelector(".moment-author-avatar");
+        return Boolean(
+          avatar?.classList.contains("has-image") &&
+          avatar.style.backgroundImage.includes("blob:")
+        );
+      })()`,
+      "user avatar after refresh",
+    );
 
     await openPublishComposer(cdp);
     assert.deepEqual(
